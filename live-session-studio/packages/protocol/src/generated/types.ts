@@ -180,8 +180,15 @@ export interface AckPayload {
   rev: number;
 }
 
+export type ErrorCode =
+  | 'ERR_STALE_REVISION'
+  | 'ERR_FORBIDDEN'
+  | 'ERR_RATE_LIMITED'
+  | 'ERR_INVALID_MESSAGE'
+  | 'ERR_NOT_ADMITTED';
+
 export interface ErrorPayload {
-  code: string;
+  code: ErrorCode;
   message: string;
 }
 

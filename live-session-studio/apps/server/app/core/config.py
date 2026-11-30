@@ -66,6 +66,9 @@ class Settings(BaseSettings):
         except Exception:
             return [{"urls": ["stun:stun.l.google.com:19302"]}]
 
+    # Legacy WebSocket endpoints flag (default false)
+    ENABLE_LEGACY_WS: bool = False
+
     class Config:
         env_file = ".env"
         case_sensitive = True

@@ -14,3 +14,6 @@ from app.models.session_notes_model import SessionNote  # noqa: F401
 from app.models.session_feedback_model import SessionFeedback  # noqa: F401
 from app.models.recording_model import Recording  # noqa: F401
 from app.models.chat_model import RoomMessage  # noqa: F401
+
+# Import v2 LSS models
+from app.v2.models import LSSRoom, LSSBoardObject, LSSBoardStroke  # noqa: F401

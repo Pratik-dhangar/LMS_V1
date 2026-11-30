@@ -11,6 +11,7 @@ from app.protocol.generated import (
     BucketObj,
     Envelope,
     EphemeralPayload,
+    ErrorCode,
     ErrorPayload,
     ImageObj,
     MessageType,
