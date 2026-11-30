@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "error",
+  "id": "msg_012",
+  "seq": 12,
+  "ts": 1732958400550,
+  "payload": {
+    "code": "ERR_STALE_REVISION",
+    "message": "Object revision 2 is stale. Current revision is 3."
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "tool_access",
+  "id": "msg_008",
+  "seq": 8,
+  "ts": 1732958400350,
+  "from": "trainer",
+  "payload": {
+    "select": true,
+    "drag": true,
+    "draw": false,
+    "view": true
+  }
+}

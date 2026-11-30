@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "peer",
+  "id": "msg_013",
+  "seq": 13,
+  "ts": 1732958400600,
+  "payload": {
+    "role": "learner",
+    "state": "admitted"
+  }
+}

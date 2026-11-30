@@ -1,0 +1,823 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://livesessionstudio.com/schemas/protocol.json",
+  "title": "ProtocolV1",
+  "description": "Live Session Studio Protocol v1 Schema - Single Source of Truth for Real-time Wire Protocol",
+  "definitions": {
+    "Role": {
+      "type": "string",
+      "enum": [
+        "trainer",
+        "learner"
+      ],
+      "description": "Session participant role"
+    },
+    "PeerState": {
+      "type": "string",
+      "enum": [
+        "connected",
+        "disconnected",
+        "waiting",
+        "admitted"
+      ],
+      "description": "Current state of the peer participant"
+    },
+    "ViewRect": {
+      "type": "object",
+      "description": "Visible rectangle in unbounded world coordinates",
+      "properties": {
+        "cx": {
+          "type": "number",
+          "description": "Center X in world units"
+        },
+        "cy": {
+          "type": "number",
+          "description": "Center Y in world units"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Visible world width"
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Visible world height"
+        }
+      },
+      "required": [
+        "cx",
+        "cy",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false
+    },
+    "ToolAccess": {
+      "type": "object",
+      "description": "Trainer-controlled permissions for learner tools and interactions",
+      "properties": {
+        "select": {
+          "type": "boolean"
+        },
+        "drag": {
+          "type": "boolean"
+        },
+        "draw": {
+          "type": "boolean"
+        },
+        "view": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "select",
+        "drag",
+        "draw",
+        "view"
+      ],
+      "additionalProperties": false
+    },
+    "Stroke": {
+      "type": "object",
+      "description": "Completed ink stroke in unbounded world coordinates",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "pts": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Flat array of coordinate pairs: [x0, y0, x1, y1, ...]"
+        },
+        "color": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "author": {
+          "$ref": "#/definitions/Role"
+        }
+      },
+      "required": [
+        "id",
+        "pts",
+        "color",
+        "width",
+        "author"
+      ],
+      "additionalProperties": false
+    },
+    "ImageObj": {
+      "type": "object",
+      "description": "Image board object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "image"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "src": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "src"
+      ],
+      "additionalProperties": false
+    },
+    "PdfObj": {
+      "type": "object",
+      "description": "PDF document board object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "pdf"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "src": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "numPages": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "src",
+        "page"
+      ],
+      "additionalProperties": false
+    },
+    "VideoObj": {
+      "type": "object",
+      "description": "Video player board object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "video"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "src": {
+          "type": "string"
+        },
+        "playing": {
+          "type": "boolean"
+        },
+        "currentTime": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "src"
+      ],
+      "additionalProperties": false
+    },
+    "YoutubeObj": {
+      "type": "object",
+      "description": "YouTube player board object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "youtube"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "youtubeId": {
+          "type": "string"
+        },
+        "playing": {
+          "type": "boolean"
+        },
+        "currentTime": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "youtubeId"
+      ],
+      "additionalProperties": false
+    },
+    "TextObj": {
+      "type": "object",
+      "description": "Text box board object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "text"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 1
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "BucketObj": {
+      "type": "object",
+      "description": "Categorization container bucket board object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "bucket"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "label",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "BoardObject": {
+      "description": "Any item placed on the infinite whiteboard",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/ImageObj"
+        },
+        {
+          "$ref": "#/definitions/PdfObj"
+        },
+        {
+          "$ref": "#/definitions/VideoObj"
+        },
+        {
+          "$ref": "#/definitions/YoutubeObj"
+        },
+        {
+          "$ref": "#/definitions/TextObj"
+        },
+        {
+          "$ref": "#/definitions/BucketObj"
+        }
+      ]
+    },
+    "StrokeBeginPayload": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tool": {
+          "type": "string",
+          "const": "pen"
+        }
+      },
+      "required": [
+        "id",
+        "color",
+        "width",
+        "tool"
+      ],
+      "additionalProperties": false
+    },
+    "StrokePointsPayload": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "pts": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Flat array of coordinate pairs: [x0, y0, x1, y1, ...]"
+        }
+      },
+      "required": [
+        "id",
+        "pts"
+      ],
+      "additionalProperties": false
+    },
+    "StrokeCommitPayload": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "pts": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Flat array of coordinate pairs: [x0, y0, x1, y1, ...]"
+        },
+        "color": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "pts",
+        "color",
+        "width"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectAddPayload": {
+      "type": "object",
+      "properties": {
+        "obj": {
+          "$ref": "#/definitions/BoardObject"
+        }
+      },
+      "required": [
+        "obj"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectUpdatePayload": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "patch": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "rev",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectDeletePayload": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ViewUpdatePayload": {
+      "type": "object",
+      "properties": {
+        "cx": {
+          "type": "number"
+        },
+        "cy": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "cx",
+        "cy",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false
+    },
+    "ToolAccessPayload": {
+      "$ref": "#/definitions/ToolAccess"
+    },
+    "EphemeralPayload": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "topic",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotPayload": {
+      "type": "object",
+      "properties": {
+        "objects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BoardObject"
+          }
+        },
+        "strokes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Stroke"
+          }
+        },
+        "view": {
+          "$ref": "#/definitions/ViewRect"
+        },
+        "toolAccess": {
+          "$ref": "#/definitions/ToolAccess"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "objects",
+        "strokes",
+        "view",
+        "toolAccess",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "AckPayload": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "ERR_STALE_REVISION",
+        "ERR_FORBIDDEN",
+        "ERR_RATE_LIMITED",
+        "ERR_INVALID_MESSAGE",
+        "ERR_NOT_ADMITTED"
+      ],
+      "description": "Standard protocol error codes"
+    },
+    "ErrorPayload": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/definitions/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "PeerPayload": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/definitions/Role"
+        },
+        "state": {
+          "$ref": "#/definitions/PeerState"
+        }
+      },
+      "required": [
+        "role",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "MessageType": {
+      "type": "string",
+      "enum": [
+        "stroke_begin",
+        "stroke_points",
+        "stroke_commit",
+        "object_add",
+        "object_update",
+        "object_delete",
+        "view_update",
+        "tool_access",
+        "ephemeral",
+        "snapshot",
+        "ack",
+        "error",
+        "peer"
+      ]
+    },
+    "Envelope": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "const": 1,
+          "description": "Protocol version, must be 1"
+        },
+        "type": {
+          "$ref": "#/definitions/MessageType"
+        },
+        "id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ts": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Epoch timestamp in milliseconds"
+        },
+        "from": {
+          "$ref": "#/definitions/Role"
+        },
+        "payload": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "ts",
+        "payload"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/definitions/Envelope"
+}

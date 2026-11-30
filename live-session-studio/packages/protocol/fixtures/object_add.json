@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "type": "object_add",
+  "id": "msg_004",
+  "seq": 4,
+  "ts": 1732958400150,
+  "from": "trainer",
+  "payload": {
+    "obj": {
+      "id": "img_001",
+      "kind": "image",
+      "x": 100.0,
+      "y": 150.0,
+      "w": 320.0,
+      "h": 240.0,
+      "z": 1.0,
+      "rev": 1,
+      "bucketId": null,
+      "src": "/uploads/materials/sample.png",
+      "title": "Diagram"
+    }
+  }
+}

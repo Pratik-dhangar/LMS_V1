@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "object_delete",
+  "id": "msg_006",
+  "seq": 6,
+  "ts": 1732958400250,
+  "from": "trainer",
+  "payload": {
+    "id": "img_001"
+  }
+}

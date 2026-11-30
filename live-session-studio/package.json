@@ -1,0 +1,22 @@
+{
+  "name": "live-session-studio-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:web": "npm run dev --workspace=@live-session-studio/web",
+    "dev:server": "npm run dev --workspace=@live-session-studio/server",
+    "gen:protocol": "npm run gen:protocol --workspace=@live-session-studio/protocol",
+    "test": "npm run test:protocol && npm run test:web && npm run test:server",
+    "test:protocol": "npm run test --workspace=@live-session-studio/protocol",
+    "test:web": "npm run test --workspace=@live-session-studio/web",
+    "test:server": "npm run test --workspace=@live-session-studio/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  }
+}

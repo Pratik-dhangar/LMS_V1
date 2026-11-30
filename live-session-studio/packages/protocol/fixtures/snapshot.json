@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "type": "snapshot",
+  "id": "msg_010",
+  "seq": 10,
+  "ts": 1732958400450,
+  "from": "trainer",
+  "payload": {
+    "objects": [
+      {
+        "id": "bucket_01",
+        "kind": "bucket",
+        "x": 50.0,
+        "y": 80.0,
+        "w": 300.0,
+        "h": 400.0,
+        "z": 0.0,
+        "rev": 1,
+        "bucketId": null,
+        "label": "Sort Here",
+        "color": "#4caf50"
+      }
+    ],
+    "strokes": [
+      {
+        "id": "stroke_001",
+        "pts": [10.0, 10.0, 20.0, 25.0],
+        "color": "#000000",
+        "width": 2.0,
+        "author": "trainer"
+      }
+    ],
+    "view": {
+      "cx": 200.0,
+      "cy": 250.0,
+      "w": 1280.0,
+      "h": 720.0
+    },
+    "toolAccess": {
+      "select": true,
+      "drag": true,
+      "draw": true,
+      "view": true
+    },
+    "rev": 42
+  }
+}

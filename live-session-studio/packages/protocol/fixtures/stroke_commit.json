@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "stroke_commit",
+  "id": "msg_003",
+  "seq": 3,
+  "ts": 1732958400100,
+  "from": "trainer",
+  "payload": {
+    "id": "stroke_123",
+    "pts": [10.5, 20.0, 15.2, 25.8, 20.0, 32.1],
+    "color": "#ff0000",
+    "width": 3.5
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "object_update",
+  "id": "msg_005",
+  "seq": 5,
+  "ts": 1732958400200,
+  "from": "trainer",
+  "payload": {
+    "id": "img_001",
+    "rev": 1,
+    "patch": {
+      "x": 120.0,
+      "y": 180.0
+    }
+  }
+}

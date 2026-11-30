@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "stroke_points",
+  "id": "msg_002",
+  "seq": 2,
+  "ts": 1732958400050,
+  "from": "trainer",
+  "payload": {
+    "id": "stroke_123",
+    "pts": [10.5, 20.0, 15.2, 25.8, 20.0, 32.1]
+  }
+}

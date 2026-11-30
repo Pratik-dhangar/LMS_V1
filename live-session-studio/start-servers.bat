@@ -30,11 +30,11 @@ if "%ERRORLEVEL%"=="0" (
 
 REM 2. Start Backend
 echo [2/3] Starting Backend (FastAPI on Port 8002)...
-start "Live Session Studio - Backend (Port 8002)" cmd /k "cd /d "%STUDIO_DIR%backend" && .venv\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8002 --reload"
+start "Live Session Studio - Backend (Port 8002)" cmd /k "cd /d "%STUDIO_DIR%apps\server" && .venv\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8002 --reload"
 
 REM 3. Start Frontend
 echo [3/3] Starting Frontend (Vite on Port 5174)...
-start "Live Session Studio - Frontend (Port 5174)" cmd /k "cd /d "%STUDIO_DIR%frontend" && npm run dev -- --host 127.0.0.1 --port 5174"
+start "Live Session Studio - Frontend (Port 5174)" cmd /k "cd /d "%STUDIO_DIR%apps\web" && npm run dev -- --host 127.0.0.1 --port 5174"
 
 echo ===================================================
 echo   Servers are launching in separate windows!

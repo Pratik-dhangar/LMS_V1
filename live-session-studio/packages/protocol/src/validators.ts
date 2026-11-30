@@ -1,0 +1,275 @@
+import { z } from 'zod';
+
+export const RoleSchema = z.enum(['trainer', 'learner']);
+
+export const PeerStateSchema = z.enum(['connected', 'disconnected', 'waiting', 'admitted']);
+
+export const ViewRectSchema = z.object({
+  cx: z.number(),
+  cy: z.number(),
+  w: z.number().min(0),
+  h: z.number().min(0),
+});
+
+export const ToolAccessSchema = z.object({
+  select: z.boolean(),
+  drag: z.boolean(),
+  draw: z.boolean(),
+  view: z.boolean(),
+});
+
+export const StrokeSchema = z.object({
+  id: z.string().min(1),
+  pts: z.array(z.number()),
+  color: z.string(),
+  width: z.number().min(0),
+  author: RoleSchema,
+});
+
+export const BaseObjectSchema = z.object({
+  id: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  w: z.number().min(0),
+  h: z.number().min(0),
+  z: z.number(),
+  rev: z.number().int().min(0),
+  bucketId: z.string().nullable().optional(),
+});
+
+export const ImageObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('image'),
+  src: z.string(),
+  title: z.string().optional(),
+});
+
+export const PdfObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('pdf'),
+  src: z.string(),
+  page: z.number().int().min(1),
+  numPages: z.number().int().min(1).optional(),
+});
+
+export const VideoObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('video'),
+  src: z.string(),
+  playing: z.boolean().optional(),
+  currentTime: z.number().min(0).optional(),
+});
+
+export const YoutubeObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('youtube'),
+  youtubeId: z.string(),
+  playing: z.boolean().optional(),
+  currentTime: z.number().min(0).optional(),
+});
+
+export const TextObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('text'),
+  text: z.string(),
+  fontSize: z.number().min(1).optional(),
+  color: z.string().optional(),
+});
+
+export const BucketObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('bucket'),
+  label: z.string(),
+  color: z.string(),
+});
+
+export const BoardObjectSchema = z.discriminatedUnion('kind', [
+  ImageObjSchema,
+  PdfObjSchema,
+  VideoObjSchema,
+  YoutubeObjSchema,
+  TextObjSchema,
+  BucketObjSchema,
+]);
+
+export const StrokeBeginPayloadSchema = z.object({
+  id: z.string().min(1),
+  color: z.string(),
+  width: z.number().min(0),
+  tool: z.literal('pen'),
+});
+
+export const StrokePointsPayloadSchema = z.object({
+  id: z.string().min(1),
+  pts: z.array(z.number()),
+});
+
+export const StrokeCommitPayloadSchema = z.object({
+  id: z.string().min(1),
+  pts: z.array(z.number()),
+  color: z.string(),
+  width: z.number().min(0),
+});
+
+export const ObjectAddPayloadSchema = z.object({
+  obj: BoardObjectSchema,
+});
+
+export const ObjectUpdatePayloadSchema = z.object({
+  id: z.string().min(1),
+  rev: z.number().int().min(0),
+  patch: z.record(z.unknown()),
+});
+
+export const ObjectDeletePayloadSchema = z.object({
+  id: z.string().min(1),
+});
+
+export const ViewUpdatePayloadSchema = ViewRectSchema;
+
+export const ToolAccessPayloadSchema = ToolAccessSchema;
+
+export const EphemeralPayloadSchema = z.object({
+  topic: z.string().min(1),
+  data: z.record(z.unknown()),
+});
+
+export const SnapshotPayloadSchema = z.object({
+  objects: z.array(BoardObjectSchema),
+  strokes: z.array(StrokeSchema),
+  view: ViewRectSchema,
+  toolAccess: ToolAccessSchema,
+  rev: z.number().int().min(0),
+});
+
+export const AckPayloadSchema = z.object({
+  id: z.string().min(1),
+  rev: z.number().int().min(0),
+});
+
+export const ErrorCodeSchema = z.enum([
+  'ERR_STALE_REVISION',
+  'ERR_FORBIDDEN',
+  'ERR_RATE_LIMITED',
+  'ERR_INVALID_MESSAGE',
+  'ERR_NOT_ADMITTED',
+]);
+
+export const ErrorPayloadSchema = z.object({
+  code: ErrorCodeSchema,
+  message: z.string(),
+});
+
+export const PeerPayloadSchema = z.object({
+  role: RoleSchema,
+  state: PeerStateSchema,
+});
+
+export const MessageTypeSchema = z.enum([
+  'stroke_begin',
+  'stroke_points',
+  'stroke_commit',
+  'object_add',
+  'object_update',
+  'object_delete',
+  'view_update',
+  'tool_access',
+  'ephemeral',
+  'snapshot',
+  'ack',
+  'error',
+  'peer',
+]);
+
+export const EnvelopeBaseSchema = z.object({
+  v: z.literal(1),
+  type: MessageTypeSchema,
+  id: z.string().optional(),
+  seq: z.number().int().min(0).optional(),
+  ts: z.number().min(0),
+  from: RoleSchema.optional(),
+  payload: z.record(z.unknown()),
+});
+
+export const StrokeBeginMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('stroke_begin'),
+  payload: StrokeBeginPayloadSchema,
+});
+
+export const StrokePointsMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('stroke_points'),
+  payload: StrokePointsPayloadSchema,
+});
+
+export const StrokeCommitMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('stroke_commit'),
+  payload: StrokeCommitPayloadSchema,
+});
+
+export const ObjectAddMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('object_add'),
+  payload: ObjectAddPayloadSchema,
+});
+
+export const ObjectUpdateMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('object_update'),
+  payload: ObjectUpdatePayloadSchema,
+});
+
+export const ObjectDeleteMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('object_delete'),
+  payload: ObjectDeletePayloadSchema,
+});
+
+export const ViewUpdateMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('view_update'),
+  payload: ViewUpdatePayloadSchema,
+});
+
+export const ToolAccessMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('tool_access'),
+  payload: ToolAccessPayloadSchema,
+});
+
+export const EphemeralMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('ephemeral'),
+  payload: EphemeralPayloadSchema,
+});
+
+export const SnapshotMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('snapshot'),
+  payload: SnapshotPayloadSchema,
+});
+
+export const AckMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('ack'),
+  payload: AckPayloadSchema,
+});
+
+export const ErrorMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('error'),
+  payload: ErrorPayloadSchema,
+});
+
+export const PeerMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('peer'),
+  payload: PeerPayloadSchema,
+});
+
+export const ProtocolMessageSchema = z.discriminatedUnion('type', [
+  StrokeBeginMessageSchema,
+  StrokePointsMessageSchema,
+  StrokeCommitMessageSchema,
+  ObjectAddMessageSchema,
+  ObjectUpdateMessageSchema,
+  ObjectDeleteMessageSchema,
+  ViewUpdateMessageSchema,
+  ToolAccessMessageSchema,
+  EphemeralMessageSchema,
+  SnapshotMessageSchema,
+  AckMessageSchema,
+  ErrorMessageSchema,
+  PeerMessageSchema,
+]);
+
+export function validateEnvelope(data: unknown) {
+  return EnvelopeBaseSchema.parse(data);
+}
+
+export function validateMessage(data: unknown) {
+  return ProtocolMessageSchema.parse(data);
+}

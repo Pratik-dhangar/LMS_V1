@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "ephemeral",
+  "id": "msg_009",
+  "seq": 9,
+  "ts": 1732958400400,
+  "from": "trainer",
+  "payload": {
+    "topic": "stopwatch",
+    "data": {
+      "action": "start",
+      "elapsed": 12500,
+      "isRunning": true
+    }
+  }
+}
