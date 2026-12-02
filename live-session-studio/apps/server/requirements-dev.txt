@@ -1,0 +1,4 @@
+types-python-jose
+mypy
+ruff
+pytest

@@ -1,0 +1,43 @@
+export interface RoomAndPair {
+  roomId: string;
+  trainerToken: string;
+  learnerToken: string;
+  learnerJoinCode: string;
+  apiBaseUrl: string;
+}
+
+export function getE2EApiUrl(): string {
+  return process.env['E2E_API_URL'] || 'http://127.0.0.1:18000';
+}
+
+export async function createRoomAndPair(apiBaseUrl = getE2EApiUrl()): Promise<RoomAndPair> {
+  const createRes = await fetch(`${apiBaseUrl}/api/v2/rooms`, { method: 'POST' });
+  if (!createRes.ok) {
+    throw new Error(`createRoom failed: ${createRes.status} ${await createRes.text()}`);
+  }
+  const { roomId, trainerToken, learnerJoinCode } = (await createRes.json()) as {
+    roomId: string;
+    trainerToken: string;
+    learnerJoinCode: string;
+  };
+
+  const joinRes = await fetch(`${apiBaseUrl}/api/v2/rooms/${encodeURIComponent(roomId)}/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ joinCode: learnerJoinCode, displayName: 'Learner' }),
+  });
+  if (!joinRes.ok) {
+    throw new Error(`joinRoom failed: ${joinRes.status} ${await joinRes.text()}`);
+  }
+  const { learnerToken } = (await joinRes.json()) as { learnerToken: string };
+
+  const admitRes = await fetch(`${apiBaseUrl}/api/v2/rooms/${encodeURIComponent(roomId)}/admit`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${trainerToken}` },
+  });
+  if (!admitRes.ok) {
+    throw new Error(`admitLearner failed: ${admitRes.status} ${await admitRes.text()}`);
+  }
+
+  return { roomId, trainerToken, learnerToken, learnerJoinCode, apiBaseUrl };
+}

@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "restore",
+  "id": "msg_015",
+  "seq": 15,
+  "ts": 1732958400550,
+  "from": "trainer",
+  "payload": {
+    "ids": ["stroke_001", "bucket_01"]
+  }
+}

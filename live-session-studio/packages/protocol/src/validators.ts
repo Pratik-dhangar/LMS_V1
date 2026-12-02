@@ -9,6 +9,7 @@ export const ViewRectSchema = z.object({
   cy: z.number(),
   w: z.number().min(0),
   h: z.number().min(0),
+  vc: z.number().int().min(0).optional(),
 });
 
 export const ToolAccessSchema = z.object({
@@ -115,8 +116,17 @@ export const ObjectUpdatePayloadSchema = z.object({
   patch: z.record(z.unknown()),
 });
 
-export const ObjectDeletePayloadSchema = z.object({
-  id: z.string().min(1),
+export const ObjectDeletePayloadSchema = z.union([
+  z.object({ id: z.string().min(1) }).strict(),
+  z.object({ ids: z.array(z.string().min(1)).min(1).max(2000) }).strict(),
+]);
+
+export const RestorePayloadSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(2000),
+});
+
+export const ClearPayloadSchema = z.object({
+  scope: z.enum(['strokes', 'objects', 'all']),
 });
 
 export const ViewUpdatePayloadSchema = ViewRectSchema;
@@ -134,6 +144,7 @@ export const SnapshotPayloadSchema = z.object({
   view: ViewRectSchema,
   toolAccess: ToolAccessSchema,
   rev: z.number().int().min(0),
+  ephemeral: z.record(z.record(z.unknown())),
 });
 
 export const AckPayloadSchema = z.object({
@@ -152,6 +163,7 @@ export const ErrorCodeSchema = z.enum([
 export const ErrorPayloadSchema = z.object({
   code: ErrorCodeSchema,
   message: z.string(),
+  data: z.record(z.unknown()).optional(),
 });
 
 export const PeerPayloadSchema = z.object({
@@ -166,6 +178,8 @@ export const MessageTypeSchema = z.enum([
   'object_add',
   'object_update',
   'object_delete',
+  'restore',
+  'clear',
   'view_update',
   'tool_access',
   'ephemeral',
@@ -215,6 +229,16 @@ export const ObjectDeleteMessageSchema = EnvelopeBaseSchema.extend({
   payload: ObjectDeletePayloadSchema,
 });
 
+export const RestoreMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('restore'),
+  payload: RestorePayloadSchema,
+});
+
+export const ClearMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('clear'),
+  payload: ClearPayloadSchema,
+});
+
 export const ViewUpdateMessageSchema = EnvelopeBaseSchema.extend({
   type: z.literal('view_update'),
   payload: ViewUpdatePayloadSchema,
@@ -257,6 +281,8 @@ export const ProtocolMessageSchema = z.discriminatedUnion('type', [
   ObjectAddMessageSchema,
   ObjectUpdateMessageSchema,
   ObjectDeleteMessageSchema,
+  RestoreMessageSchema,
+  ClearMessageSchema,
   ViewUpdateMessageSchema,
   ToolAccessMessageSchema,
   EphemeralMessageSchema,

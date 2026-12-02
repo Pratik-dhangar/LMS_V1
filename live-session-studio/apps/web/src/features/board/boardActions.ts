@@ -1,0 +1,232 @@
+import type { StoreApi } from 'zustand/vanilla';
+import type { BoardObject, BucketObj, Stroke } from '@live-session-studio/protocol';
+import type { BoardState } from './boardStore';
+import { computeReleasedPositions } from './bucketLayout';
+import type { SendRelayFn } from './viewSync';
+
+export function sendObjectAdd(
+  store: StoreApi<BoardState>,
+  obj: BoardObject,
+  send: SendRelayFn,
+  recordHistory = true,
+): BoardObject {
+  const s = store.getState();
+  const added = s.optimisticAddObject(obj);
+  send(s.role, 'object_add', { obj: added });
+  if (recordHistory && s.role === 'trainer') {
+    s.history.push({ kind: 'object_add', obj: { ...added } });
+    s.syncHistoryCounts();
+  }
+  return added;
+}
+
+export function sendObjectUpdate(
+  store: StoreApi<BoardState>,
+  id: string,
+  patch: Record<string, unknown>,
+  send: SendRelayFn,
+): BoardObject | null {
+  const s = store.getState();
+  const existing = s.replica.getObject(id);
+  if (!existing) return null;
+  const baseRev = existing.rev;
+  const updated = s.optimisticUpdateObject(id, patch);
+  if (!updated) return null;
+  send(s.role, 'object_update', { id, rev: baseRev, patch });
+  return updated;
+}
+
+export function sendObjectDelete(
+  store: StoreApi<BoardState>,
+  id: string,
+  send: SendRelayFn,
+  recordHistory = true,
+): void {
+  const s = store.getState();
+  if (s.role !== 'trainer') return;
+  const deleted = s.optimisticDelete(id);
+  if (!deleted) return;
+  send('trainer', 'object_delete', { id });
+  if (recordHistory) {
+    if (deleted.kind === 'object') {
+      s.history.push({
+        kind: 'object_delete',
+        itemKind: 'object',
+        obj: { ...(deleted.prev as BoardObject) },
+      });
+    } else {
+      const prevStroke = deleted.prev as Stroke;
+      s.history.push({
+        kind: 'object_delete',
+        itemKind: 'stroke',
+        stroke: { ...prevStroke, pts: [...prevStroke.pts] },
+      });
+    }
+    s.syncHistoryCounts();
+  }
+}
+
+export function deleteBucketWithRelease(
+  store: StoreApi<BoardState>,
+  bucket: BucketObj,
+  send: SendRelayFn,
+): void {
+  const s = store.getState();
+  if (s.role !== 'trainer') return;
+  const contained = s.objects.filter((o) => o.kind !== 'bucket' && o.bucketId === bucket.id);
+  const released = computeReleasedPositions(bucket, contained);
+  for (const pos of released) {
+    sendObjectUpdate(store, pos.id, { x: pos.x, y: pos.y, bucketId: null }, send);
+  }
+  sendObjectDelete(store, bucket.id, send, true);
+}
+
+export function sendClearBoard(
+  store: StoreApi<BoardState>,
+  scope: 'strokes' | 'objects' | 'all',
+  send: SendRelayFn,
+): void {
+  const s = store.getState();
+  if (s.role !== 'trainer') return;
+  const prevStrokes = s.strokes.map((st) => ({
+    id: st.id,
+    pts: [...st.pts],
+    color: st.color,
+    width: st.width,
+    author: st.author,
+  }));
+  const prevObjects = s.objects.map((o) => ({ ...o }));
+  s.optimisticClear(scope);
+  send('trainer', 'clear', { scope });
+  s.history.push({ kind: 'clear', scope, strokes: prevStrokes, objects: prevObjects });
+  s.syncHistoryCounts();
+}
+
+export function performUndo(store: StoreApi<BoardState>, send: SendRelayFn): boolean {
+  const s = store.getState();
+  if (s.role !== 'trainer') return false;
+  const entry = s.history.popUndo();
+  if (!entry) return false;
+
+  if (entry.kind === 'stroke_add') {
+    s.optimisticDelete(entry.stroke.id);
+    send('trainer', 'object_delete', { id: entry.stroke.id });
+  } else if (entry.kind === 'object_add') {
+    s.optimisticDelete(entry.obj.id);
+    send('trainer', 'object_delete', { id: entry.obj.id });
+  } else if (entry.kind === 'object_delete') {
+    if (entry.itemKind === 'object') {
+      s.optimisticAddObject(entry.obj);
+      send('trainer', 'object_add', { obj: entry.obj });
+    } else {
+      s.commitLiveStroke(
+        entry.stroke.id,
+        entry.stroke.pts,
+        entry.stroke.color,
+        entry.stroke.width,
+        entry.stroke.author,
+      );
+      send('trainer', 'stroke_commit', {
+        id: entry.stroke.id,
+        pts: entry.stroke.pts,
+        color: entry.stroke.color,
+        width: entry.stroke.width,
+      });
+    }
+  } else if (entry.kind === 'object_update') {
+    const current = s.replica.getObject(entry.id);
+    if (!current || current.rev > entry.expectedRev) {
+      s.setToastMessage('Skipped undo: object was modified by peer.');
+      s.syncHistoryCounts();
+      return false;
+    }
+    const updated = s.optimisticUpdateObject(entry.id, entry.beforePatch);
+    if (updated) {
+      send('trainer', 'object_update', {
+        id: entry.id,
+        rev: current.rev,
+        patch: entry.beforePatch,
+      });
+      entry.expectedRev = current.rev + 1;
+    }
+  } else if (entry.kind === 'eraser') {
+    const ids = entry.strokes.map((st) => st.id);
+    if (ids.length > 0) {
+      s.optimisticRestore(ids);
+      send('trainer', 'restore', { ids });
+    }
+  } else if (entry.kind === 'clear') {
+    const ids: string[] = [];
+    if (entry.scope === 'strokes' || entry.scope === 'all') {
+      for (const st of entry.strokes) ids.push(st.id);
+    }
+    if (entry.scope === 'objects' || entry.scope === 'all') {
+      for (const obj of entry.objects) ids.push(obj.id);
+    }
+    if (ids.length > 0) {
+      s.optimisticRestore(ids);
+      send('trainer', 'restore', { ids });
+    }
+  }
+
+  s.syncHistoryCounts();
+  return true;
+}
+
+export function performRedo(store: StoreApi<BoardState>, send: SendRelayFn): boolean {
+  const s = store.getState();
+  if (s.role !== 'trainer') return false;
+  const entry = s.history.popRedo();
+  if (!entry) return false;
+
+  if (entry.kind === 'stroke_add') {
+    s.commitLiveStroke(
+      entry.stroke.id,
+      entry.stroke.pts,
+      entry.stroke.color,
+      entry.stroke.width,
+      entry.stroke.author,
+    );
+    send('trainer', 'stroke_commit', {
+      id: entry.stroke.id,
+      pts: entry.stroke.pts,
+      color: entry.stroke.color,
+      width: entry.stroke.width,
+    });
+  } else if (entry.kind === 'object_add') {
+    s.optimisticAddObject(entry.obj);
+    send('trainer', 'object_add', { obj: entry.obj });
+  } else if (entry.kind === 'object_delete') {
+    const id = entry.itemKind === 'object' ? entry.obj.id : entry.stroke.id;
+    s.optimisticDelete(id);
+    send('trainer', 'object_delete', { id });
+  } else if (entry.kind === 'object_update') {
+    const current = s.replica.getObject(entry.id);
+    if (!current || current.rev > entry.expectedRev) {
+      s.setToastMessage('Skipped redo: object was modified by peer.');
+      s.syncHistoryCounts();
+      return false;
+    }
+    const updated = s.optimisticUpdateObject(entry.id, entry.afterPatch);
+    if (updated) {
+      send('trainer', 'object_update', {
+        id: entry.id,
+        rev: current.rev,
+        patch: entry.afterPatch,
+      });
+      entry.expectedRev = current.rev + 1;
+    }
+  } else if (entry.kind === 'eraser') {
+    const ids = entry.strokes.map((st) => st.id);
+    if (ids.length > 0) {
+      s.optimisticDeleteMany(ids);
+      send('trainer', 'object_delete', { ids });
+    }
+  } else if (entry.kind === 'clear') {
+    s.optimisticClear(entry.scope);
+    send('trainer', 'clear', { scope: entry.scope });
+  }
+
+  s.syncHistoryCounts();
+  return true;
+}

@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: lss-postgres
+    environment:
+      POSTGRES_USER: lss_user
+      POSTGRES_PASSWORD: lss_local_pass
+      POSTGRES_DB: live_session_studio
+    ports:
+      - "5432:5432"
+    volumes:
+      - lss_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lss_user -d live_session_studio"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  lss_pgdata:

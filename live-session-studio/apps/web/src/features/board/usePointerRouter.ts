@@ -1,0 +1,747 @@
+import React from 'react';
+import type { StoreApi } from 'zustand/vanilla';
+import type { BucketObj, Stroke } from '@live-session-studio/protocol';
+import { sendObjectUpdate } from './boardActions';
+import type { BoardState } from './boardStore';
+import {
+  clampBucketMove,
+  clampBucketResize,
+  computeBucketLayout,
+  findContainingBucket,
+} from './bucketLayout';
+import { screenToWorld } from './camera';
+import { hitTestStrokes } from './eraser';
+import type { SendRelayFn, ViewSyncController } from './viewSync';
+
+export const STROKE_BATCH_MS = 50;
+export const OBJECT_UPDATE_THROTTLE_MS = 50; // ~20 updates/sec
+
+interface PointerSample {
+  x: number;
+  y: number;
+}
+
+interface SafariGestureEvent extends Event {
+  scale: number;
+  clientX: number;
+  clientY: number;
+}
+
+export interface PointerRouterOptions {
+  viewSync?: ViewSyncController;
+  send?: SendRelayFn;
+}
+
+export interface PointerRouterHandlers {
+  onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => void;
+}
+
+function getTwoPointers(map: Map<number, PointerSample>): [PointerSample, PointerSample] | null {
+  if (map.size !== 2) return null;
+  const iter = map.values();
+  const a = iter.next().value;
+  const b = iter.next().value;
+  if (!a || !b) return null;
+  return [a, b];
+}
+
+/**
+ * Safari desktop trackpad pinch support via proprietary gesture* events.
+ * Can only be verified manually on macOS Safari (Chromium uses ctrl+wheel).
+ */
+export function attachSafariGestureListeners(
+  el: HTMLElement,
+  store: StoreApi<BoardState>,
+  viewSync?: ViewSyncController,
+): () => void {
+  if (!('ongesturestart' in window)) {
+    return () => { };
+  }
+
+  let lastScale = 1;
+
+  const onGestureStart = (raw: Event): void => {
+    raw.preventDefault();
+    const e = raw as SafariGestureEvent;
+    lastScale = e.scale || 1;
+    if (store.getState().toolAccess.view || store.getState().role === 'trainer') {
+      viewSync?.notifyLocalGestureStart();
+    }
+  };
+
+  const onGestureChange = (raw: Event): void => {
+    raw.preventDefault();
+    const e = raw as SafariGestureEvent;
+    const state = store.getState();
+    const canView = state.role === 'trainer' || state.toolAccess.view;
+    if (!canView) return;
+
+    const scale = e.scale || 1;
+    const factor = scale / Math.max(0.01, lastScale);
+    lastScale = scale;
+
+    const rect = el.getBoundingClientRect();
+    const cx = (e.clientX || rect.left + rect.width / 2) - rect.left;
+    const cy = (e.clientY || rect.top + rect.height / 2) - rect.top;
+    state.zoomAt(cx, cy, factor);
+    viewSync?.notifyLocalGestureMove();
+  };
+
+  const onGestureEnd = (raw: Event): void => {
+    raw.preventDefault();
+    lastScale = 1;
+    viewSync?.notifyLocalGestureEnd();
+  };
+
+  el.addEventListener('gesturestart', onGestureStart, { passive: false });
+  el.addEventListener('gesturechange', onGestureChange, { passive: false });
+  el.addEventListener('gestureend', onGestureEnd, { passive: false });
+
+  return () => {
+    el.removeEventListener('gesturestart', onGestureStart);
+    el.removeEventListener('gesturechange', onGestureChange);
+    el.removeEventListener('gestureend', onGestureEnd);
+  };
+}
+
+export function usePointerRouter(
+  store: StoreApi<BoardState>,
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  options: PointerRouterOptions = {},
+): PointerRouterHandlers {
+  const { viewSync, send } = options;
+  const pointersRef = React.useRef<Map<number, PointerSample>>(new Map());
+  const activeStrokeIdRef = React.useRef<string | null>(null);
+  const pendingStrokePtsRef = React.useRef<number[]>([]);
+  const batchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPanningRef = React.useRef(false);
+  const spaceHeldRef = React.useRef(false);
+  const wheelEndTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Eraser state
+  const isErasingRef = React.useRef(false);
+  const eraserPathRef = React.useRef<number[]>([]);
+  const eraserHitsRef = React.useRef<Set<string>>(new Set());
+
+  // Object drag / resize state
+  const activeDragRef = React.useRef<{
+    id: string;
+    kind: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    origBucketId: string | null;
+    w: number;
+    h: number;
+    startWorldX: number;
+    startWorldY: number;
+    curX: number;
+    curY: number;
+    lastSentAt: number;
+    moved: boolean;
+  } | null>(null);
+
+  const activeResizeRef = React.useRef<{
+    id: string;
+    kind: string;
+    x: number;
+    y: number;
+    startW: number;
+    startH: number;
+    startWorldX: number;
+    startWorldY: number;
+    curW: number;
+    curH: number;
+    lastSentAt: number;
+    resized: boolean;
+  } | null>(null);
+
+  const flushStrokePoints = React.useCallback((): void => {
+    if (batchTimerRef.current !== null) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    const id = activeStrokeIdRef.current;
+    if (!id || pendingStrokePtsRef.current.length < 2) return;
+    const pts = pendingStrokePtsRef.current.splice(0, pendingStrokePtsRef.current.length);
+    const role = store.getState().role;
+    send?.(role, 'stroke_points', { id, pts });
+  }, [store, send]);
+
+  const scheduleStrokeBatch = React.useCallback((): void => {
+    if (batchTimerRef.current !== null) return;
+    batchTimerRef.current = setTimeout(() => {
+      batchTimerRef.current = null;
+      flushStrokePoints();
+    }, STROKE_BATCH_MS);
+  }, [flushStrokePoints]);
+
+  const finishActiveStroke = React.useCallback((): void => {
+    const id = activeStrokeIdRef.current;
+    if (!id) return;
+    flushStrokePoints();
+    const state = store.getState();
+    const live = state.liveStrokes[id];
+    if (live) {
+      const committedPts =
+        live.pts.length === 2
+          ? [live.pts[0] ?? 0, live.pts[1] ?? 0, live.pts[0] ?? 0, live.pts[1] ?? 0]
+          : [...live.pts];
+      state.commitLiveStroke(id, committedPts, live.color, live.width, live.author);
+      send?.(state.role, 'stroke_commit', {
+        id,
+        pts: committedPts,
+        color: live.color,
+        width: live.width,
+      });
+      if (state.role === 'trainer') {
+        state.history.push({
+          kind: 'stroke_add',
+          stroke: {
+            id,
+            pts: committedPts,
+            color: live.color,
+            width: live.width,
+            author: live.author,
+          },
+        });
+        state.syncHistoryCounts();
+      }
+    }
+    activeStrokeIdRef.current = null;
+  }, [store, send, flushStrokePoints]);
+
+  // Track Space key for temporary hand/pan mode
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.code !== 'Space') return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      spaceHeldRef.current = true;
+    };
+    const onKeyUp = (e: KeyboardEvent): void => {
+      if (e.code === 'Space') {
+        spaceHeldRef.current = false;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, []);
+
+  // Non-passive wheel listener + Safari gesture listeners
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      const state = store.getState();
+      const canView = state.role === 'trainer' || state.toolAccess.view;
+      if (!canView) return;
+
+      const lineMult = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 120 : 1;
+      const dx = e.deltaX * lineMult;
+      const dy = e.deltaY * lineMult;
+
+      viewSync?.notifyLocalGestureStart();
+
+      if (e.ctrlKey) {
+        const rect = el.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const clampedDelta = Math.max(-100, Math.min(100, dy));
+        const factor = Math.exp(-clampedDelta * 0.006);
+        state.zoomAt(px, py, factor);
+      } else {
+        state.panBy(-dx, -dy);
+      }
+
+      viewSync?.notifyLocalGestureMove();
+      if (wheelEndTimerRef.current !== null) {
+        clearTimeout(wheelEndTimerRef.current);
+      }
+      wheelEndTimerRef.current = setTimeout(() => {
+        wheelEndTimerRef.current = null;
+        viewSync?.notifyLocalGestureEnd(true);
+      }, 150);
+    };
+
+    el.addEventListener('wheel', onWheel, { passive: false });
+    const cleanupSafari = attachSafariGestureListeners(el, store, viewSync);
+
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      cleanupSafari();
+      if (wheelEndTimerRef.current !== null) {
+        clearTimeout(wheelEndTimerRef.current);
+        wheelEndTimerRef.current = null;
+      }
+      if (batchTimerRef.current !== null) {
+        clearTimeout(batchTimerRef.current);
+        batchTimerRef.current = null;
+      }
+    };
+  }, [store, containerRef, viewSync]);
+
+  const toLocal = (e: React.PointerEvent<HTMLDivElement>): PointerSample => {
+    const el = containerRef.current;
+    if (!el) return { x: e.clientX, y: e.clientY };
+    const rect = el.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const onPointerDown = React.useCallback(
+    (e: React.PointerEvent<HTMLDivElement>): void => {
+      const el = containerRef.current;
+      const targetNode = e.target as HTMLElement | null;
+      const isLabelOrDouble =
+        e.detail >= 2 || Boolean(targetNode?.closest('[data-testid^="bucket-label-"]'));
+      if (el && el.setPointerCapture && !isLabelOrDouble) {
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic pointer events in tests may not have an active pointerId
+        }
+      }
+
+      const pt = toLocal(e);
+      const pointers = pointersRef.current;
+      pointers.set(e.pointerId, pt);
+
+      const state = store.getState();
+      const canView = state.role === 'trainer' || state.toolAccess.view;
+      const canDraw = state.role === 'trainer' || state.toolAccess.draw;
+
+      // Two-touch gesture begins: commit any single-finger stroke in progress
+      if (pointers.size === 2) {
+        finishActiveStroke();
+        isPanningRef.current = false;
+        if (canView) {
+          viewSync?.notifyLocalGestureStart();
+        }
+        return;
+      }
+
+      if (pointers.size > 2) return;
+
+      const wantsPan = e.button === 1 || state.tool === 'hand' || spaceHeldRef.current;
+
+      if (wantsPan) {
+        if (canView) {
+          isPanningRef.current = true;
+          viewSync?.notifyLocalGestureStart();
+        }
+        return;
+      }
+
+      if (state.tool === 'pen' && e.button === 0 && canDraw) {
+        const worldPt = screenToWorld(state.camera, pt.x, pt.y);
+        const id = crypto.randomUUID();
+        const worldWidth = Math.max(0.5, state.penWidthPx / state.camera.scale);
+        activeStrokeIdRef.current = id;
+        pendingStrokePtsRef.current = [worldPt.x, worldPt.y];
+
+        state.beginLiveStroke(id, state.penColor, worldWidth, state.role, [worldPt.x, worldPt.y]);
+        send?.(state.role, 'stroke_begin', {
+          id,
+          color: state.penColor,
+          width: worldWidth,
+          tool: 'pen',
+        });
+        scheduleStrokeBatch();
+        return;
+      }
+
+      if (state.tool === 'eraser' && e.button === 0 && state.role === 'trainer') {
+        const worldPt = screenToWorld(state.camera, pt.x, pt.y);
+        isErasingRef.current = true;
+        eraserPathRef.current = [worldPt.x, worldPt.y];
+        const hits = hitTestStrokes(eraserPathRef.current, state.strokes, state.camera.scale);
+        eraserHitsRef.current = hits;
+        state.setDimmedStrokeIds(hits);
+        return;
+      }
+
+      if (state.tool === 'select' && e.button === 0) {
+        const canSelect = state.role === 'trainer' || state.toolAccess.select;
+        const canDrag = state.role === 'trainer' || state.toolAccess.drag;
+        if (!canSelect) return;
+
+        const targetEl = e.target as HTMLElement | null;
+        const resizeEl = targetEl?.closest('[data-resize-handle]') as HTMLElement | null;
+        if (resizeEl && state.role === 'trainer') {
+          const objId = resizeEl.getAttribute('data-resize-handle');
+          const obj = objId ? state.replica.getObject(objId) : undefined;
+          if (obj) {
+            const worldPt = screenToWorld(state.camera, pt.x, pt.y);
+            state.setSelection([obj.id]);
+            activeResizeRef.current = {
+              id: obj.id,
+              kind: obj.kind,
+              x: obj.x,
+              y: obj.y,
+              startW: obj.w,
+              startH: obj.h,
+              startWorldX: worldPt.x,
+              startWorldY: worldPt.y,
+              curW: obj.w,
+              curH: obj.h,
+              lastSentAt: 0,
+              resized: false,
+            };
+          }
+          return;
+        }
+
+        const objEl = targetEl?.closest('[data-object-id]') as HTMLElement | null;
+        if (objEl) {
+          const objId = objEl.getAttribute('data-object-id');
+          const obj = objId ? state.replica.getObject(objId) : undefined;
+          if (obj) {
+            state.setSelection([obj.id]);
+            // Bring selected object to front (trainer only)
+            if (state.role === 'trainer' && send) {
+              const maxZ = state.objects.reduce((m, o) => Math.max(m, o.z), 0);
+              if (obj.z < maxZ) {
+                sendObjectUpdate(store, obj.id, { z: maxZ + 1 }, send);
+              }
+            }
+            if (canDrag) {
+              const worldPt = screenToWorld(state.camera, pt.x, pt.y);
+              let startX = obj.x;
+              let startY = obj.y;
+              let effW = obj.w;
+              let effH = obj.h;
+              if (obj.bucketId) {
+                const parentBucket = state.objects.find(
+                  (o): o is BucketObj => o.kind === 'bucket' && o.id === obj.bucketId,
+                );
+                if (parentBucket) {
+                  const contained = state.objects.filter(
+                    (o) => o.kind !== 'bucket' && o.bucketId === parentBucket.id,
+                  );
+                  const layout = computeBucketLayout(parentBucket, contained);
+                  const pl = layout.placements.find((p) => p.id === obj.id);
+                  if (pl) {
+                    startX = pl.x;
+                    startY = pl.y;
+                    effW = pl.w;
+                    effH = pl.h;
+                  }
+                }
+              }
+              activeDragRef.current = {
+                id: obj.id,
+                kind: obj.kind,
+                startX,
+                startY,
+                origX: obj.x,
+                origY: obj.y,
+                origBucketId: obj.bucketId ?? null,
+                w: effW,
+                h: effH,
+                startWorldX: worldPt.x,
+                startWorldY: worldPt.y,
+                curX: startX,
+                curY: startY,
+                lastSentAt: 0,
+                moved: false,
+              };
+            }
+          }
+          return;
+        }
+
+        // Clicked empty space -> clear selection
+        state.setSelection([]);
+      }
+    },
+    [store, containerRef, viewSync, send, finishActiveStroke, scheduleStrokeBatch],
+  );
+
+  const onPointerMove = React.useCallback(
+    (e: React.PointerEvent<HTMLDivElement>): void => {
+      const pointers = pointersRef.current;
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+
+      const next = toLocal(e);
+      const state = store.getState();
+      const canView = state.role === 'trainer' || state.toolAccess.view;
+      const canDraw = state.role === 'trainer' || state.toolAccess.draw;
+
+      if (pointers.size === 2) {
+        const prevPair = getTwoPointers(pointers);
+        pointers.set(e.pointerId, next);
+        const nextPair = getTwoPointers(pointers);
+
+        if (prevPair && nextPair && canView) {
+          const [p1, p2] = prevPair;
+          const [n1, n2] = nextPair;
+          const prevMidX = (p1.x + p2.x) * 0.5;
+          const prevMidY = (p1.y + p2.y) * 0.5;
+          const nextMidX = (n1.x + n2.x) * 0.5;
+          const nextMidY = (n1.y + n2.y) * 0.5;
+
+          const prevDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          const nextDist = Math.hypot(n2.x - n1.x, n2.y - n1.y);
+
+          state.panBy(nextMidX - prevMidX, nextMidY - prevMidY);
+          if (prevDist > 1 && nextDist > 1) {
+            state.zoomAt(nextMidX, nextMidY, nextDist / prevDist);
+          }
+          viewSync?.notifyLocalGestureMove();
+        }
+        return;
+      }
+
+      pointers.set(e.pointerId, next);
+
+      if (isPanningRef.current && canView) {
+        state.panBy(next.x - prev.x, next.y - prev.y);
+        viewSync?.notifyLocalGestureMove();
+        return;
+      }
+
+      if (isErasingRef.current && state.role === 'trainer') {
+        const worldPt = screenToWorld(state.camera, next.x, next.y);
+        eraserPathRef.current.push(worldPt.x, worldPt.y);
+        const hits = hitTestStrokes(eraserPathRef.current, state.strokes, state.camera.scale);
+        eraserHitsRef.current = hits;
+        state.setDimmedStrokeIds(hits);
+        return;
+      }
+
+      const drag = activeDragRef.current;
+      if (drag) {
+        const worldPt = screenToWorld(state.camera, next.x, next.y);
+        const dx = worldPt.x - drag.startWorldX;
+        const dy = worldPt.y - drag.startWorldY;
+        let nextX = drag.startX + dx;
+        let nextY = drag.startY + dy;
+
+        if (drag.kind === 'bucket') {
+          const buckets = state.objects.filter((o): o is BucketObj => o.kind === 'bucket');
+          const clamped = clampBucketMove(
+            drag.id,
+            nextX,
+            nextY,
+            drag.w,
+            drag.h,
+            drag.curX,
+            drag.curY,
+            buckets,
+          );
+          nextX = clamped.x;
+          nextY = clamped.y;
+        }
+
+        drag.curX = nextX;
+        drag.curY = nextY;
+        drag.moved = true;
+
+        const patch: Record<string, unknown> = { x: nextX, y: nextY };
+        if (drag.origBucketId !== null && drag.kind !== 'bucket') {
+          patch['bucketId'] = null;
+        }
+
+        const now = Date.now();
+        if (send && now - drag.lastSentAt >= OBJECT_UPDATE_THROTTLE_MS) {
+          drag.lastSentAt = now;
+          sendObjectUpdate(store, drag.id, patch, send);
+        } else {
+          state.optimisticUpdateObject(drag.id, patch);
+        }
+        return;
+      }
+
+      const resize = activeResizeRef.current;
+      if (resize && state.role === 'trainer') {
+        const worldPt = screenToWorld(state.camera, next.x, next.y);
+        const dx = worldPt.x - resize.startWorldX;
+        const dy = worldPt.y - resize.startWorldY;
+        let nextW = Math.max(60, resize.startW + dx);
+        let nextH = Math.max(48, resize.startH + dy);
+
+        if (resize.kind === 'bucket') {
+          const buckets = state.objects.filter((o): o is BucketObj => o.kind === 'bucket');
+          const clamped = clampBucketResize(
+            resize.id,
+            resize.x,
+            resize.y,
+            nextW,
+            nextH,
+            120,
+            100,
+            buckets,
+          );
+          nextW = clamped.w;
+          nextH = clamped.h;
+        }
+
+        resize.curW = nextW;
+        resize.curH = nextH;
+        resize.resized = true;
+
+        const patch = { w: nextW, h: nextH };
+        const now = Date.now();
+        if (send && now - resize.lastSentAt >= OBJECT_UPDATE_THROTTLE_MS) {
+          resize.lastSentAt = now;
+          sendObjectUpdate(store, resize.id, patch, send);
+        } else {
+          state.optimisticUpdateObject(resize.id, patch);
+        }
+        return;
+      }
+
+      const activeId = activeStrokeIdRef.current;
+      if (activeId && canDraw) {
+        const worldPt = screenToWorld(state.camera, next.x, next.y);
+        const live = state.liveStrokes[activeId];
+        if (live && live.pts.length >= 2) {
+          const lx = live.pts[live.pts.length - 2] ?? 0;
+          const ly = live.pts[live.pts.length - 1] ?? 0;
+          if ((worldPt.x - lx) ** 2 + (worldPt.y - ly) ** 2 < 0.25) return;
+        }
+        state.appendLiveStrokePoints(activeId, [worldPt.x, worldPt.y]);
+        pendingStrokePtsRef.current.push(worldPt.x, worldPt.y);
+        scheduleStrokeBatch();
+      }
+    },
+    [store, containerRef, viewSync, scheduleStrokeBatch],
+  );
+
+  const finishPointer = React.useCallback(
+    (e: React.PointerEvent<HTMLDivElement>): void => {
+      const pointers = pointersRef.current;
+      pointers.delete(e.pointerId);
+
+      const el = containerRef.current;
+      if (el && el.releasePointerCapture) {
+        try {
+          if (el.hasPointerCapture(e.pointerId)) {
+            el.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore synthetic pointer release errors
+        }
+      }
+
+      if (activeStrokeIdRef.current && pointers.size === 0) {
+        finishActiveStroke();
+      }
+      if (isPanningRef.current && pointers.size === 0) {
+        isPanningRef.current = false;
+        viewSync?.notifyLocalGestureEnd();
+      }
+
+      if (isErasingRef.current && pointers.size === 0) {
+        isErasingRef.current = false;
+        const hits = eraserHitsRef.current;
+        eraserPathRef.current = [];
+        eraserHitsRef.current = new Set();
+        const state = store.getState();
+        state.setDimmedStrokeIds(new Set());
+
+        if (hits.size > 0 && state.role === 'trainer') {
+          const hitStrokes: Stroke[] = state.strokes
+            .filter((s) => hits.has(s.id))
+            .map((s) => ({
+              id: s.id,
+              pts: [...s.pts],
+              color: s.color,
+              width: s.width,
+              author: s.author,
+            }));
+
+          const commitErase = () => {
+            const cur = store.getState();
+            const ids = hitStrokes.map((st) => st.id);
+            cur.optimisticDeleteMany(ids);
+            send?.('trainer', 'object_delete', { ids });
+            cur.history.push({ kind: 'eraser', strokes: hitStrokes });
+            cur.syncHistoryCounts();
+          };
+
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(commitErase);
+          } else {
+            commitErase();
+          }
+        }
+      }
+
+      const drag = activeDragRef.current;
+      if (drag && pointers.size === 0) {
+        activeDragRef.current = null;
+        if (drag.moved && send) {
+          const state = store.getState();
+          const buckets = state.objects.filter((o): o is BucketObj => o.kind === 'bucket');
+          let nextBucketId: string | null | undefined = undefined;
+          if (drag.kind !== 'bucket') {
+            const cx = drag.curX + drag.w / 2;
+            const cy = drag.curY + drag.h / 2;
+            const targetBucket = findContainingBucket(cx, cy, buckets);
+            nextBucketId = targetBucket ? targetBucket.id : null;
+          }
+          const finalPatch: Record<string, unknown> = {
+            x: drag.curX,
+            y: drag.curY,
+            ...(nextBucketId !== undefined ? { bucketId: nextBucketId } : {}),
+          };
+          const updated = sendObjectUpdate(store, drag.id, finalPatch, send);
+          if (state.role === 'trainer' && updated) {
+            state.history.push({
+              kind: 'object_update',
+              id: drag.id,
+              expectedRev: updated.rev + 1,
+              beforePatch: {
+                x: drag.origX,
+                y: drag.origY,
+                ...(drag.kind !== 'bucket' ? { bucketId: drag.origBucketId } : {}),
+              },
+              afterPatch: finalPatch,
+            });
+            state.syncHistoryCounts();
+          }
+        }
+      }
+
+      const resize = activeResizeRef.current;
+      if (resize && pointers.size === 0) {
+        activeResizeRef.current = null;
+        if (resize.resized && send) {
+          const state = store.getState();
+          const finalPatch = { w: resize.curW, h: resize.curH };
+          const updated = sendObjectUpdate(store, resize.id, finalPatch, send);
+          if (state.role === 'trainer' && updated) {
+            state.history.push({
+              kind: 'object_update',
+              id: resize.id,
+              expectedRev: updated.rev + 1,
+              beforePatch: { w: resize.startW, h: resize.startH },
+              afterPatch: finalPatch,
+            });
+            state.syncHistoryCounts();
+          }
+        }
+      }
+    },
+    [containerRef, viewSync, finishActiveStroke, store, send],
+  );
+
+  return {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: finishPointer,
+    onPointerCancel: finishPointer,
+  };
+}

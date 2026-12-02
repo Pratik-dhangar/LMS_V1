@@ -1,32 +1,41 @@
 """
 WebSocket endpoint and Protocol v1 handler for Live Session Studio v2.
-Mounted at /ws/v2/{session_id}.
+Mounted at /ws/v2/{room_id}.
 """
+import asyncio
+import json
 import logging
 import time
-from typing import Optional
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
+from typing import Any
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from app.db.session import AsyncSessionLocal
-from app.protocol.generated import (
-    ErrorCode,
-    MessageType,
-    PeerState,
-    Role,
-)
+from app.core.config import settings
+from app.protocol.generated import ErrorCode, MessageType, PeerState, Role
 from app.protocol.models import validate_typed_message
-from app.v2.auth import resolve_participant_identity
-from app.v2.state import manager, ALLOWED_EPHEMERAL_TOPICS
-from app.v2 import persistence
+from app.v2.auth import consume_ws_ticket, verify_room_token
+from app.v2.logging_utils import v2_log
+from app.v2.state import (
+    ALLOWED_EPHEMERAL_TOPICS,
+    LEARNER_ALLOWED_PATCH_KEYS,
+    RTC_MAX_PAYLOAD_BYTES,
+    SessionConnection,
+    manager,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def make_envelope(msg_type: str, payload: dict, from_role: Optional[str] = None, msg_id: Optional[str] = None) -> dict:
+def make_envelope(
+    msg_type: str,
+    payload: dict[str, Any],
+    from_role: str | None = None,
+    msg_id: str | None = None,
+) -> dict[str, Any]:
     """Format an outbound message into standard Protocol v1 Envelope."""
-    env = {
+    env: dict[str, Any] = {
         "v": 1,
         "type": msg_type,
         "ts": int(time.time() * 1000),
@@ -39,228 +48,426 @@ def make_envelope(msg_type: str, payload: dict, from_role: Optional[str] = None,
     return env
 
 
-def make_error(code: ErrorCode, message: str, msg_id: Optional[str] = None) -> dict:
+def make_error(
+    code: ErrorCode,
+    message: str,
+    msg_id: str | None = None,
+    data: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "code": code.value if hasattr(code, "value") else str(code),
+        "message": message,
+    }
+    if data is not None:
+        payload["data"] = data
     return make_envelope(
         msg_type=MessageType.error.value,
-        payload={"code": code.value if hasattr(code, "value") else str(code), "message": message},
+        payload=payload,
         msg_id=msg_id,
     )
 
 
-@router.websocket("/ws/v2/{session_id}")
+async def _receive_with_heartbeat(websocket: WebSocket, conn: SessionConnection) -> dict[str, Any]:
+    """Wait for a JSON message; on idle timeout send ping via writer queue and require pong/activity."""
+    try:
+        return dict(await asyncio.wait_for(websocket.receive_json(), timeout=settings.WS_HEARTBEAT_INTERVAL))
+    except TimeoutError:
+        await conn.send_json(
+            make_envelope(MessageType.ephemeral.value, {"topic": "ping", "data": {}})
+        )
+        return dict(await asyncio.wait_for(websocket.receive_json(), timeout=settings.WS_HEARTBEAT_TIMEOUT))
+
+
+@router.websocket("/ws/v2/{room_id}")
 async def live_session_ws(
     websocket: WebSocket,
-    session_id: str,
-    token: Optional[str] = Query(None),
-    role: Optional[str] = Query(None),
-    user_id: Optional[str] = Query(None),
-):
+    room_id: str,
+    ticket: str | None = Query(None),
+    token: str | None = Query(None),
+) -> None:
     """Protocol v1 WebSocket endpoint for strictly 1-to-1 Trainer and Learner sessions."""
     await websocket.accept()
 
-    # 1. Authenticate identity
-    participant_role, participant_id, auth_err = resolve_participant_identity(
-        token=token,
-        role_param=role,
-        user_id_param=user_id,
-        session_id=session_id,
-    )
+    # 1. Authenticate via single-use ?ticket= (or ?token= ONLY when ENABLE_DEV_AUTH=true)
+    claims: dict[str, Any] | None = None
+    auth_err: str | None = None
+    if ticket:
+        claims, auth_err = consume_ws_ticket(ticket, expected_room_id=room_id)
+    elif token and settings.ENABLE_DEV_AUTH:
+        claims, auth_err = verify_room_token(token, expected_room_id=room_id)
+    elif token and not settings.ENABLE_DEV_AUTH:
+        auth_err = "Query token authentication is disabled; use ?ticket="
+    else:
+        auth_err = "Missing authentication ticket"
 
-    if auth_err or not participant_role:
-        err_msg = make_error(ErrorCode.ERR_FORBIDDEN, auth_err or "Authentication failed")
-        await websocket.send_json(err_msg)
-        await websocket.close(code=4003, reason=auth_err or "Forbidden")
+    if auth_err or not claims:
+        await websocket.close(code=4401, reason=auth_err or "Unauthorized")
         return
 
-    # 2. Register connection
-    conn = await manager.connect(websocket, session_id, participant_role, participant_id)
+    participant_role = str(claims["role"])
+    participant_sub = str(claims["sub"])
 
-    # 3. Load snapshot from database
-    async with AsyncSessionLocal() as db:
-        room = await persistence.get_or_create_room(session_id, db)
-        snapshot_data = await persistence.get_room_snapshot(session_id, db)
+    # 2. Load room lazily from DB (or cache)
+    room_state = await manager.get_or_load_room(room_id)
+    if not room_state:
+        await websocket.close(code=4401, reason="Room not found")
+        return
 
-    # 4. Send initial snapshot to connecting client
-    snapshot_msg = make_envelope(MessageType.snapshot.value, snapshot_data)
-    await websocket.send_json(snapshot_msg)
+    if room_state.status == "ended":
+        await websocket.close(code=4410, reason="Room has ended")
+        return
 
-    # 5. Send peer state to client
-    peer_state = manager.get_peer_state(session_id, participant_role)
-    peer_role = Role.learner if participant_role == "trainer" else Role.trainer
-    await websocket.send_json(make_envelope(
-        MessageType.peer.value,
-        {"role": peer_role.value, "state": peer_state.value},
-    ))
+    if participant_role == "learner" and room_state.admission_state == "rejected":
+        await websocket.close(code=4401, reason="Learner was rejected")
+        return
 
-    # 6. Notify peer if online
-    if peer_state == PeerState.connected:
-        await manager.send_to_peer(
-            session_id,
-            participant_role,
-            make_envelope(MessageType.peer.value, {"role": participant_role, "state": PeerState.connected.value}),
+    # 3. Register connection (4409 if same sub reconnects; 4403 if different sub tries occupied slot)
+    conn = await manager.connect(websocket, room_id, participant_role, participant_sub)
+    if conn is None:
+        return
+
+    # 4. Initial handshake messages via bounded writer queue
+    if participant_role == "learner" and room_state.admission_state == "waiting":
+        await conn.send_json(
+            make_envelope(
+                MessageType.peer.value,
+                {"role": Role.learner.value, "state": PeerState.waiting.value},
+            )
         )
+        await manager.send_to_peer(
+            room_id,
+            participant_role,
+            make_envelope(
+                MessageType.peer.value,
+                {"role": Role.learner.value, "state": PeerState.waiting.value},
+            ),
+        )
+    else:
+        await conn.send_json(
+            make_envelope(MessageType.snapshot.value, room_state.to_snapshot_payload())
+        )
+        peer_state = manager.get_peer_state(room_id, participant_role)
+        peer_role = Role.learner if participant_role == "trainer" else Role.trainer
+        await conn.send_json(
+            make_envelope(
+                MessageType.peer.value,
+                {"role": peer_role.value, "state": peer_state.value},
+            )
+        )
+        if peer_state == PeerState.connected:
+            await manager.send_to_peer(
+                room_id,
+                participant_role,
+                make_envelope(
+                    MessageType.peer.value,
+                    {"role": participant_role, "state": PeerState.connected.value},
+                ),
+            )
 
-    # 7. Main message pump
+    # 5. Main message pump (no DB sessions held open across receive!)
     try:
-        while True:
-            data = await websocket.receive_json()
+        while not conn.closed:
+            try:
+                data = await _receive_with_heartbeat(websocket, conn)
+            except TimeoutError:
+                v2_log(logger, logging.INFO, room_id, participant_role, "Heartbeat timeout; dropping socket")
+                await websocket.close(code=4408, reason="Heartbeat timeout")
+                break
 
-            # Rate limiting
-            if not conn.check_rate_limit():
-                await websocket.send_json(make_error(ErrorCode.ERR_RATE_LIMITED, "Message rate limit exceeded"))
+            # Rate limit check
+            allowed, emit_rate_err = conn.check_rate_limit()
+            if not allowed:
+                if emit_rate_err:
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_RATE_LIMITED, "Message rate limit exceeded")
+                    )
                 continue
 
             # Validate wire protocol
             try:
-                envelope, payload = validate_typed_message(data)
-            except (ValidationError, Exception) as val_err:
-                await websocket.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, f"Protocol validation error: {val_err}"))
+                envelope, _ = validate_typed_message(data)
+            except (ValidationError, ValueError, TypeError, KeyError) as val_err:
+                await conn.send_json(
+                    make_error(ErrorCode.ERR_INVALID_MESSAGE, f"Protocol validation error: {val_err}")
+                )
                 continue
+
+            if room_state.status == "ended":
+                await websocket.close(code=4410, reason="Room has ended")
+                break
 
             msg_type = envelope.type
             client_id = envelope.id
-            outbound_msg = {
+            payload_dict: dict[str, Any] = dict(data.get("payload", {}))
+
+            # Handle pong heartbeat silently
+            if msg_type == MessageType.ephemeral and payload_dict.get("topic") == "pong":
+                continue
+
+            # Admission gate for waiting learner
+            if participant_role == "learner" and room_state.admission_state != "admitted":
+                await conn.send_json(
+                    make_error(
+                        ErrorCode.ERR_NOT_ADMITTED,
+                        "Learner must be admitted by the trainer before sending messages",
+                        client_id,
+                    )
+                )
+                continue
+
+            # Build outbound message ignoring any spoofed 'from' or 'role' in client payload
+            outbound_msg: dict[str, Any] = {
                 "v": 1,
                 "type": msg_type.value,
                 "ts": int(time.time() * 1000),
                 "from": participant_role,
-                "payload": data.get("payload", {}),
+                "payload": payload_dict,
             }
             if client_id:
                 outbound_msg["id"] = client_id
 
-            async with AsyncSessionLocal() as db:
-                current_room = await persistence.get_or_create_room(session_id, db)
-                tool_access = current_room.tool_access or persistence.DEFAULT_TOOL_ACCESS
+            tool_access = room_state.tool_access
 
-                # ---------------- STROKE BEGIN ----------------
-                if msg_type == MessageType.stroke_begin:
-                    if participant_role == "learner" and not tool_access.get("draw", True):
-                        await websocket.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Drawing tool is disabled", client_id))
-                        continue
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-
-                # ---------------- STROKE POINTS ----------------
-                elif msg_type == MessageType.stroke_points:
-                    if participant_role == "learner" and not tool_access.get("draw", True):
-                        continue
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-
-                # ---------------- STROKE COMMIT ----------------
-                elif msg_type == MessageType.stroke_commit:
-                    if participant_role == "learner" and not tool_access.get("draw", True):
-                        await websocket.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Drawing tool is disabled", client_id))
-                        continue
-                    saved_stroke, new_rev = await persistence.commit_stroke(
-                        session_id, data["payload"], participant_role, db
+            # ---------------- STROKE BEGIN ----------------
+            if msg_type == MessageType.stroke_begin:
+                if participant_role == "learner" and not tool_access.get("draw", True):
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Drawing permission disabled", client_id)
                     )
-                    outbound_msg["payload"] = saved_stroke
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-                    await websocket.send_json(make_envelope(
+                    continue
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+
+            # ---------------- STROKE POINTS ----------------
+            elif msg_type == MessageType.stroke_points:
+                if participant_role == "learner" and not tool_access.get("draw", True):
+                    continue
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+
+            # ---------------- STROKE COMMIT ----------------
+            elif msg_type == MessageType.stroke_commit:
+                if participant_role == "learner" and not tool_access.get("draw", True):
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Drawing permission disabled", client_id)
+                    )
+                    continue
+                saved_stroke, new_rev = room_state.commit_stroke(payload_dict, participant_role)
+                outbound_msg["payload"] = saved_stroke
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
                         MessageType.ack.value,
                         {"id": saved_stroke["id"], "rev": new_rev},
                         msg_id=client_id,
-                    ))
+                    )
+                )
 
-                # ---------------- OBJECT ADD ----------------
-                elif msg_type == MessageType.object_add:
-                    if participant_role == "learner" and not tool_access.get("select", True):
-                        await websocket.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Adding objects is disabled", client_id))
-                        continue
-                    obj_dict = data["payload"]["obj"]
-                    saved_obj, new_rev = await persistence.add_board_object(session_id, obj_dict, db)
-                    outbound_msg["payload"]["obj"] = saved_obj
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-                    await websocket.send_json(make_envelope(
+            # ---------------- OBJECT ADD (Trainer only) ----------------
+            elif msg_type == MessageType.object_add:
+                if participant_role != "trainer":
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can add objects", client_id)
+                    )
+                    continue
+                obj_dict = payload_dict["obj"]
+                saved_obj, new_rev = room_state.add_object(obj_dict, sender_role=participant_role)
+                outbound_msg["payload"] = {"obj": saved_obj}
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
                         MessageType.ack.value,
                         {"id": saved_obj["id"], "rev": new_rev},
                         msg_id=client_id,
-                    ))
-
-                # ---------------- OBJECT UPDATE ----------------
-                elif msg_type == MessageType.object_update:
-                    if participant_role == "learner" and not tool_access.get("drag", True):
-                        await websocket.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Dragging objects is disabled", client_id))
-                        continue
-                    update_pl = data["payload"]
-                    obj_id = update_pl["id"]
-                    client_rev = int(update_pl["rev"])
-                    patch = update_pl.get("patch", {})
-
-                    updated_obj, err_code, obj_rev = await persistence.update_board_object(
-                        session_id, obj_id, client_rev, patch, db
                     )
-                    if err_code:
-                        await websocket.send_json(make_error(
-                            err_code,
-                            f"Revision {client_rev} is stale or object not found (current rev={obj_rev})",
-                            client_id,
-                        ))
-                        continue
+                )
 
-                    outbound_msg["payload"]["rev"] = obj_rev
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-                    await websocket.send_json(make_envelope(
+            # ---------------- OBJECT UPDATE ----------------
+            elif msg_type == MessageType.object_update:
+                if participant_role == "learner" and not tool_access.get("drag", True):
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Dragging objects is disabled", client_id)
+                    )
+                    continue
+
+                obj_id = str(payload_dict["id"])
+                client_rev = int(payload_dict["rev"])
+                patch = dict(payload_dict.get("patch", {}))
+                allowed_keys = LEARNER_ALLOWED_PATCH_KEYS if participant_role == "learner" else None
+
+                _updated_obj, err_code, current_obj, obj_rev = room_state.update_object(
+                    obj_id,
+                    client_rev,
+                    patch,
+                    sender_role=participant_role,
+                    allowed_keys=allowed_keys,
+                )
+                if err_code is not None:
+                    err_data = (
+                        {"obj": current_obj}
+                        if (err_code == ErrorCode.ERR_STALE_REVISION and current_obj)
+                        else None
+                    )
+                    await conn.send_json(
+                        make_error(
+                            err_code,
+                            f"Object update rejected ({err_code.value}; current rev={obj_rev})",
+                            client_id,
+                            data=err_data,
+                        )
+                    )
+                    continue
+
+                outbound_msg["payload"]["rev"] = obj_rev
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
                         MessageType.ack.value,
                         {"id": obj_id, "rev": obj_rev},
                         msg_id=client_id,
-                    ))
+                    )
+                )
 
-                # ---------------- OBJECT DELETE ----------------
-                elif msg_type == MessageType.object_delete:
-                    if participant_role == "learner" and not tool_access.get("select", True):
-                        await websocket.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Object manipulation is disabled", client_id))
-                        continue
-                    obj_id = data["payload"]["id"]
-                    _, new_rev = await persistence.delete_board_object(session_id, obj_id, db)
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-                    await websocket.send_json(make_envelope(
+            # ---------------- OBJECT DELETE (Trainer only) ----------------
+            elif msg_type == MessageType.object_delete:
+                if participant_role != "trainer":
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can delete objects", client_id)
+                    )
+                    continue
+                if "id" in payload_dict:
+                    del_ids = [str(payload_dict["id"])]
+                    ack_id = del_ids[0]
+                else:
+                    del_ids = [str(x) for x in payload_dict["ids"]]
+                    ack_id = f"delete:{len(del_ids)}"
+                _, new_rev = room_state.delete_items(del_ids)
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
                         MessageType.ack.value,
-                        {"id": obj_id, "rev": new_rev},
+                        {"id": ack_id, "rev": new_rev},
                         msg_id=client_id,
-                    ))
+                    )
+                )
 
-                # ---------------- VIEW UPDATE ----------------
-                elif msg_type == MessageType.view_update:
-                    await persistence.update_view_rect(session_id, data["payload"], db)
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-
-                # ---------------- TOOL ACCESS ----------------
-                elif msg_type == MessageType.tool_access:
-                    if participant_role != "trainer":
-                        await websocket.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can modify tool access", client_id))
-                        continue
-                    updated_access = await persistence.update_tool_access(session_id, data["payload"], db)
-                    outbound_msg["payload"] = updated_access
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
-                    await websocket.send_json(make_envelope(
+            # ---------------- RESTORE (Trainer only) ----------------
+            elif msg_type == MessageType.restore:
+                if participant_role != "trainer":
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can restore items", client_id)
+                    )
+                    continue
+                restore_ids = [str(x) for x in payload_dict["ids"]]
+                _, new_rev = room_state.restore_items(restore_ids)
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
                         MessageType.ack.value,
-                        {"id": "tool_access", "rev": current_room.rev or 0},
+                        {"id": f"restore:{len(restore_ids)}", "rev": new_rev},
                         msg_id=client_id,
-                    ))
+                    )
+                )
 
-                # ---------------- EPHEMERAL ----------------
-                elif msg_type == MessageType.ephemeral:
-                    topic = data["payload"].get("topic")
-                    allowed_topics = ALLOWED_EPHEMERAL_TOPICS.get(participant_role, set())
-                    if topic not in allowed_topics:
-                        await websocket.send_json(make_error(
+            # ---------------- CLEAR (Trainer only) ----------------
+            elif msg_type == MessageType.clear:
+                if participant_role != "trainer":
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can clear the board", client_id)
+                    )
+                    continue
+                scope = str(payload_dict["scope"])
+                new_rev = room_state.clear_board(scope)
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
+                        MessageType.ack.value,
+                        {"id": f"clear:{scope}", "rev": new_rev},
+                        msg_id=client_id,
+                    )
+                )
+
+            # ---------------- VIEW UPDATE ----------------
+            elif msg_type == MessageType.view_update:
+                if participant_role == "learner" and not tool_access.get("view", True):
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "View pan/zoom permission disabled", client_id)
+                    )
+                    continue
+                room_state.update_view(payload_dict)
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+
+            # ---------------- TOOL ACCESS (Trainer only) ----------------
+            elif msg_type == MessageType.tool_access:
+                if participant_role != "trainer":
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can modify tool access", client_id)
+                    )
+                    continue
+                updated_access = room_state.update_tool_access(payload_dict)
+                outbound_msg["payload"] = updated_access
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
+                        MessageType.ack.value,
+                        {"id": "tool_access", "rev": room_state.rev},
+                        msg_id=client_id,
+                    )
+                )
+
+            # ---------------- EPHEMERAL ----------------
+            elif msg_type == MessageType.ephemeral:
+                topic = str(payload_dict.get("topic", ""))
+                allowed_topics = ALLOWED_EPHEMERAL_TOPICS.get(participant_role, frozenset())
+                if topic not in allowed_topics:
+                    await conn.send_json(
+                        make_error(
                             ErrorCode.ERR_FORBIDDEN,
                             f"Topic '{topic}' is not permitted for role '{participant_role}'",
                             client_id,
-                        ))
+                        )
+                    )
+                    continue
+
+                if topic.startswith("rtc_"):
+                    payload_bytes = len(json.dumps(payload_dict, separators=(",", ":")).encode("utf-8"))
+                    if payload_bytes > RTC_MAX_PAYLOAD_BYTES:
+                        await conn.send_json(
+                            make_error(
+                                ErrorCode.ERR_INVALID_MESSAGE,
+                                f"RTC payload for '{topic}' exceeds 16 KB limit",
+                                client_id,
+                            )
+                        )
                         continue
-                    await manager.send_to_peer(session_id, participant_role, outbound_msg)
+
+                if topic == "calc_op" and participant_role == "learner":
+                    calc_state = room_state.ephemeral_state.get("calculator", {})
+                    if not bool(calc_state.get("allowed", False)):
+                        await conn.send_json(
+                            make_error(
+                                ErrorCode.ERR_FORBIDDEN,
+                                "Calculator operations are not allowed",
+                                client_id,
+                            )
+                        )
+                        continue
+
+                ephemeral_data = payload_dict.get("data", {})
+                if isinstance(ephemeral_data, dict):
+                    room_state.update_ephemeral_state(topic, ephemeral_data)
+
+                await manager.send_to_peer(room_id, participant_role, outbound_msg)
 
     except WebSocketDisconnect:
-        logger.info(f"[{session_id}] WebSocket disconnected for {participant_role}")
-    except Exception as exc:
-        logger.error(f"[{session_id}] Unexpected WebSocket error: {exc}", exc_info=True)
+        v2_log(logger, logging.INFO, room_id, participant_role, "WebSocket disconnected")
+    except Exception:  # noqa: BLE001
+        v2_log(logger, logging.ERROR, room_id, participant_role, "Unexpected WebSocket error", exc_info=True)
     finally:
-        await manager.disconnect(session_id, participant_role)
-        # Notify peer that this user is disconnected
+        await manager.disconnect(room_id, participant_role, conn)
         await manager.send_to_peer(
-            session_id,
+            room_id,
             participant_role,
-            make_envelope(MessageType.peer.value, {"role": participant_role, "state": PeerState.disconnected.value}),
+            make_envelope(
+                MessageType.peer.value,
+                {"role": participant_role, "state": PeerState.disconnected.value},
+            ),
         )

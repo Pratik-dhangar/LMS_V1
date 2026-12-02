@@ -4,11 +4,11 @@ Verifies that JSON fixtures produced for TypeScript validate cleanly in Python P
 """
 import json
 from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
 from app.protocol.models import validate_envelope, validate_typed_message
-from app.protocol.generated import MessageType, Role, PeerState
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent.parent.parent / "packages" / "protocol" / "fixtures"
 

@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "clear",
+  "id": "msg_014",
+  "seq": 14,
+  "ts": 1732958400500,
+  "from": "trainer",
+  "payload": {
+    "scope": "all"
+  }
+}

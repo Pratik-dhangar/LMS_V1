@@ -1,0 +1,532 @@
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import type {
+  BoardObject,
+  BucketObj,
+  ImageObj,
+  ProtocolMessage,
+  Role,
+  SnapshotPayload,
+  Stroke,
+  TextObj,
+  ToolAccess,
+  ViewRect,
+} from '@live-session-studio/protocol';
+import {
+  computeStrokeBounds,
+  fit,
+  panBy,
+  zoomAt,
+  type Camera,
+} from './camera';
+import { HistoryManager } from './history';
+import { BoardReplica, type BoardStroke } from './replica';
+
+export type { BoardStroke };
+export type BoardTool = 'select' | 'pen' | 'eraser' | 'hand';
+
+export interface LiveStroke extends BoardStroke {
+  tool: 'pen';
+}
+
+export interface ViewportSize {
+  width: number;
+  height: number;
+}
+
+export interface BoardInitOptions {
+  width?: number;
+  height?: number;
+  role?: Role;
+  withDemoObjects?: boolean;
+}
+
+export interface BoardState {
+  camera: Camera;
+  replica: BoardReplica;
+  history: HistoryManager;
+  strokes: BoardStroke[];
+  liveStrokes: Record<string, LiveStroke>;
+  objects: BoardObject[];
+  selectedIds: string[];
+  dimmedStrokeIds: Set<string>;
+  role: Role;
+  toolAccess: ToolAccess;
+  tool: BoardTool;
+  penColor: string;
+  penWidthPx: number;
+  viewport: ViewportSize;
+  dirty: boolean;
+  toastMessage: string | null;
+  undoCount: number;
+  redoCount: number;
+  ephemeralState: Record<string, Record<string, unknown>>;
+
+  // View-sync & overlay state
+  learnerView: ViewRect | null;
+  lastTrainerView: ViewRect | null;
+  learnerMovedAway: boolean;
+
+  // Actions
+  setTool: (tool: BoardTool) => void;
+  setRole: (role: Role) => void;
+  setToolAccess: (access: Partial<ToolAccess>) => void;
+  setPenColor: (color: string) => void;
+  setPenWidthPx: (px: number) => void;
+  setSelection: (ids: string[]) => void;
+  setDimmedStrokeIds: (ids: Set<string>) => void;
+  setToastMessage: (msg: string | null) => void;
+  syncHistoryCounts: () => void;
+
+  setViewport: (width: number, height: number) => void;
+  setCamera: (camera: Camera) => void;
+  panBy: (dx: number, dy: number) => void;
+  zoomAt: (px: number, py: number, factor: number) => void;
+  resetView: () => void;
+  fitView: (view: ViewRect) => void;
+
+  setLearnerView: (view: ViewRect | null) => void;
+  setLastTrainerView: (view: ViewRect | null) => void;
+  setLearnerMovedAway: (moved: boolean) => void;
+
+  beginLiveStroke: (
+    id: string,
+    color: string,
+    width: number,
+    author: Role,
+    initialPts?: number[],
+  ) => void;
+  appendLiveStrokePoints: (id: string, pts: readonly number[]) => void;
+  commitLiveStroke: (
+    id: string,
+    pts: readonly number[],
+    color?: string,
+    width?: number,
+    author?: Role,
+  ) => BoardStroke;
+
+  // Authoritative replica & object mutations
+  syncFromReplica: () => void;
+  loadSnapshot: (snapshot: SnapshotPayload) => void;
+  applyRemoteMessage: (msg: ProtocolMessage) => void;
+  optimisticAddObject: (obj: BoardObject) => BoardObject;
+  optimisticUpdateObject: (id: string, patch: Record<string, unknown>) => BoardObject | null;
+  optimisticDelete: (id: string) => { kind: 'stroke' | 'object'; prev: BoardStroke | BoardObject } | null;
+  optimisticDeleteMany: (ids: readonly string[]) => void;
+  optimisticRestore: (ids: readonly string[]) => void;
+  optimisticClear: (scope: 'strokes' | 'objects' | 'all') => void;
+
+  addRandomStrokes: (count: number) => void;
+  clearStrokes: () => void;
+  markClean: () => void;
+}
+
+function createDemoObjects(): BoardObject[] {
+  const imageObj: ImageObj = {
+    id: 'demo-image-1',
+    kind: 'image',
+    x: -360,
+    y: -180,
+    w: 280,
+    h: 190,
+    z: 1,
+    rev: 1,
+    src:
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="280" height="190" viewBox="0 0 280 190">' +
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs>' +
+        '<rect width="280" height="190" fill="url(#g)"/>' +
+        '<circle cx="75" cy="65" r="24" fill="#f59e0b"/>' +
+        '<path d="M20 165 L105 85 L170 140 L215 100 L265 165 Z" fill="#38bdf8" opacity="0.85"/>' +
+        '</svg>',
+      ),
+    title: 'Demo Diagram',
+  };
+
+  const textObj: TextObj = {
+    id: 'demo-text-1',
+    kind: 'text',
+    x: -30,
+    y: -140,
+    w: 240,
+    h: 120,
+    z: 2,
+    rev: 1,
+    text: 'World-space Text Box\nOrigin (0, 0) is centred.',
+    fontSize: 18,
+    color: '#f8fafc',
+  };
+
+  const bucketObj: BucketObj = {
+    id: 'demo-bucket-1',
+    kind: 'bucket',
+    x: 120,
+    y: 40,
+    w: 240,
+    h: 170,
+    z: 0,
+    rev: 1,
+    label: 'Concept Bucket',
+    color: '#f59e0b',
+  };
+
+  return [bucketObj, imageObj, textObj];
+}
+
+export function createBoardStore(options: BoardInitOptions = {}): StoreApi<BoardState> {
+  const width = options.width ?? 0;
+  const height = options.height ?? 0;
+  const role: Role = options.role ?? 'trainer';
+  const initialViewport: ViewportSize = { width, height };
+  const initCam: Camera =
+    width > 0 && height > 0
+      ? { scale: 1, tx: width / 2, ty: height / 2 }
+      : { scale: 1, tx: 0, ty: 0 };
+
+  const replica = new BoardReplica();
+  const history = new HistoryManager();
+  if (options.withDemoObjects !== false) {
+    for (const obj of createDemoObjects()) {
+      replica.applyLocalObjectAdd(obj);
+    }
+  }
+
+  return createStore<BoardState>((set, get) => ({
+    camera: initCam,
+    replica,
+    history,
+    strokes: replica.getStrokes(),
+    liveStrokes: {},
+    objects: replica.getObjects(),
+    selectedIds: [],
+    dimmedStrokeIds: new Set(),
+    role,
+    toolAccess: { select: true, drag: true, draw: true, view: false },
+    tool: 'pen',
+    penColor: role === 'trainer' ? '#f43f5e' : '#38bdf8',
+    penWidthPx: 4,
+    viewport: initialViewport,
+    dirty: true,
+    toastMessage: null,
+    undoCount: 0,
+    redoCount: 0,
+    ephemeralState: {},
+    learnerView: null,
+    lastTrainerView: null,
+    learnerMovedAway: false,
+
+    setTool: (tool) => set({ tool }),
+    setRole: (nextRole) => set({ role: nextRole }),
+    setToolAccess: (access) =>
+      set((s) => ({ toolAccess: { ...s.toolAccess, ...access } })),
+    setPenColor: (penColor) => set({ penColor }),
+    setPenWidthPx: (penWidthPx) => set({ penWidthPx }),
+    setSelection: (selectedIds) => set({ selectedIds }),
+    setDimmedStrokeIds: (dimmedStrokeIds) => set({ dimmedStrokeIds, dirty: true }),
+    setToastMessage: (toastMessage) => set({ toastMessage }),
+    syncHistoryCounts: () =>
+      set({
+        undoCount: get().history.getUndoCount(),
+        redoCount: get().history.getRedoCount(),
+      }),
+
+    setViewport: (nextW, nextH) => {
+      const { viewport, camera } = get();
+      if (nextW <= 0 || nextH <= 0) return;
+      if (viewport.width === nextW && viewport.height === nextH) return;
+
+      let nextCam: Camera;
+      if (viewport.width <= 0 || viewport.height <= 0) {
+        nextCam = { scale: camera.scale, tx: nextW / 2, ty: nextH / 2 };
+      } else {
+        nextCam = {
+          scale: camera.scale,
+          tx: camera.tx + (nextW - viewport.width) / 2,
+          ty: camera.ty + (nextH - viewport.height) / 2,
+        };
+      }
+      set({ viewport: { width: nextW, height: nextH }, camera: nextCam, dirty: true });
+    },
+
+    setCamera: (camera) => set({ camera, dirty: true }),
+
+    panBy: (dx, dy) =>
+      set((s) => ({
+        camera: panBy(s.camera, dx, dy),
+        dirty: true,
+      })),
+
+    zoomAt: (px, py, factor) =>
+      set((s) => ({
+        camera: zoomAt(s.camera, px, py, factor),
+        dirty: true,
+      })),
+
+    resetView: () => {
+      const { viewport } = get();
+      const w = Math.max(1, viewport.width);
+      const h = Math.max(1, viewport.height);
+      set({
+        camera: { scale: 1, tx: w / 2, ty: h / 2 },
+        dirty: true,
+      });
+    },
+
+    fitView: (view) => {
+      const { viewport } = get();
+      const w = Math.max(1, viewport.width);
+      const h = Math.max(1, viewport.height);
+      set({
+        camera: fit(view, w, h),
+        dirty: true,
+      });
+    },
+
+    setLearnerView: (learnerView) => set({ learnerView }),
+    setLastTrainerView: (lastTrainerView) => set({ lastTrainerView }),
+    setLearnerMovedAway: (learnerMovedAway) => set({ learnerMovedAway }),
+
+    beginLiveStroke: (id, color, strokeWidth, author, initialPts = []) => {
+      const pts = [...initialPts];
+      const live: LiveStroke = {
+        id,
+        pts,
+        color,
+        width: strokeWidth,
+        author,
+        tool: 'pen',
+        bounds: computeStrokeBounds(pts, strokeWidth),
+      };
+      set((s) => ({
+        liveStrokes: { ...s.liveStrokes, [id]: live },
+        dirty: true,
+      }));
+    },
+
+    appendLiveStrokePoints: (id, newPts) => {
+      if (newPts.length < 2) return;
+      const current = get().liveStrokes[id];
+      if (!current) return;
+
+      const updatedPts = [...current.pts];
+      for (let i = 0; i + 1 < newPts.length; i += 2) {
+        const x = newPts[i] ?? 0;
+        const y = newPts[i + 1] ?? 0;
+        updatedPts.push(x, y);
+      }
+
+      const updated: LiveStroke = {
+        ...current,
+        pts: updatedPts,
+        bounds: computeStrokeBounds(updatedPts, current.width),
+      };
+      set((s) => ({
+        liveStrokes: { ...s.liveStrokes, [id]: updated },
+        dirty: true,
+      }));
+    },
+
+    commitLiveStroke: (id, committedPts, color, strokeWidth, author) => {
+      const state = get();
+      const existing = state.liveStrokes[id];
+      const finalColor = color ?? existing?.color ?? state.penColor;
+      const finalWidth =
+        strokeWidth ??
+        existing?.width ??
+        Math.max(0.5, state.penWidthPx / state.camera.scale);
+      const finalAuthor = author ?? existing?.author ?? state.role;
+      const pts = committedPts.length >= 2 ? [...committedPts] : [...(existing?.pts ?? [])];
+      if (pts.length === 2) {
+        pts.push(pts[0] ?? 0, pts[1] ?? 0);
+      }
+
+      const { [id]: _removed, ...restLive } = state.liveStrokes;
+      const stroke: Stroke = {
+        id,
+        pts,
+        color: finalColor,
+        width: finalWidth,
+        author: finalAuthor,
+      };
+      const committed = state.replica.applyLocalStrokeCommit(stroke);
+
+      set({
+        liveStrokes: restLive,
+        strokes: state.replica.getStrokes(),
+        dirty: true,
+      });
+      return committed;
+    },
+
+    syncFromReplica: () => {
+      const r = get().replica;
+      set({
+        strokes: r.getStrokes(),
+        objects: r.getObjects(),
+        dirty: true,
+      });
+    },
+
+    loadSnapshot: (snapshot) => {
+      const state = get();
+      state.replica.loadSnapshot(snapshot);
+      const w = Math.max(1, state.viewport.width);
+      const h = Math.max(1, state.viewport.height);
+      set({
+        strokes: state.replica.getStrokes(),
+        objects: state.replica.getObjects(),
+        toolAccess: { ...snapshot.toolAccess },
+        ephemeralState: { ...snapshot.ephemeral },
+        camera: fit(snapshot.view, w, h),
+        selectedIds: [],
+        liveStrokes: {},
+        dirty: true,
+      });
+    },
+
+    applyRemoteMessage: (msg) => {
+      const state = get();
+      if (msg.type === 'snapshot') {
+        state.loadSnapshot(msg.payload);
+        return;
+      }
+      if (msg.type === 'tool_access') {
+        set({ toolAccess: { ...msg.payload } });
+        return;
+      }
+      if (msg.type === 'ack') {
+        state.history.noteAck(msg.payload.id, msg.payload.rev);
+      }
+      state.replica.applyRemoteMessage(msg);
+      if (msg.type === 'error') {
+        if (msg.payload.code === 'ERR_STALE_REVISION') {
+          set({ toastMessage: 'Updated by peer; synced to latest revision.' });
+        } else if (
+          msg.payload.code === 'ERR_FORBIDDEN' ||
+          msg.payload.code === 'ERR_NOT_ADMITTED'
+        ) {
+          set({ toastMessage: msg.payload.message });
+        }
+      }
+      set({
+        strokes: state.replica.getStrokes(),
+        objects: state.replica.getObjects(),
+        dirty: true,
+      });
+    },
+
+    optimisticAddObject: (obj) => {
+      const state = get();
+      const added = state.replica.applyLocalObjectAdd(obj);
+      set({
+        objects: state.replica.getObjects(),
+        dirty: true,
+      });
+      return added;
+    },
+
+    optimisticUpdateObject: (id, patch) => {
+      const state = get();
+      const updated = state.replica.applyLocalObjectUpdate(id, patch);
+      if (updated) {
+        set({
+          objects: state.replica.getObjects(),
+          dirty: true,
+        });
+      }
+      return updated;
+    },
+
+    optimisticDelete: (id) => {
+      const state = get();
+      const deleted = state.replica.applyLocalDelete(id);
+      if (deleted) {
+        set((s) => ({
+          strokes: state.replica.getStrokes(),
+          objects: state.replica.getObjects(),
+          selectedIds: s.selectedIds.filter((sid) => sid !== id),
+          dirty: true,
+        }));
+      }
+      return deleted;
+    },
+
+    optimisticDeleteMany: (ids) => {
+      const state = get();
+      const idSet = new Set(ids);
+      state.replica.applyLocalDeleteMany(ids);
+      set((s) => ({
+        strokes: state.replica.getStrokes(),
+        objects: state.replica.getObjects(),
+        selectedIds: s.selectedIds.filter((sid) => !idSet.has(sid)),
+        dirty: true,
+      }));
+    },
+
+    optimisticRestore: (ids) => {
+      const state = get();
+      state.replica.applyLocalRestore(ids);
+      set({
+        strokes: state.replica.getStrokes(),
+        objects: state.replica.getObjects(),
+        dirty: true,
+      });
+    },
+
+    optimisticClear: (scope) => {
+      const state = get();
+      state.replica.applyLocalClear(scope);
+      set({
+        strokes: state.replica.getStrokes(),
+        objects: state.replica.getObjects(),
+        selectedIds: scope === 'strokes' ? state.selectedIds : [],
+        dirty: true,
+      });
+    },
+
+    addRandomStrokes: (count) => {
+      const colors = ['#f43f5e', '#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#e2e8f0'];
+      const state = get();
+      for (let i = 0; i < count; i++) {
+        const cx = (Math.random() - 0.5) * 3200;
+        const cy = (Math.random() - 0.5) * 2000;
+        const pts: number[] = [];
+        let px = cx;
+        let py = cy;
+        const segs = 6 + (i % 5);
+        for (let j = 0; j < segs; j++) {
+          pts.push(px, py);
+          px += (Math.random() - 0.5) * 45;
+          py += (Math.random() - 0.5) * 45;
+        }
+        const width = 2 + (i % 4);
+        state.replica.applyLocalStrokeCommit({
+          id: crypto.randomUUID(),
+          pts,
+          color: colors[i % colors.length] ?? '#f43f5e',
+          width,
+          author: 'trainer',
+        });
+      }
+      set({
+        strokes: state.replica.getStrokes(),
+        dirty: true,
+      });
+    },
+
+    clearStrokes: () => {
+      const state = get();
+      state.replica.applyLocalClear('strokes');
+      set({
+        strokes: state.replica.getStrokes(),
+        liveStrokes: {},
+        dirty: true,
+      });
+    },
+
+    markClean: () => set({ dirty: false }),
+  }));
+}
+
+export const defaultBoardStore = createBoardStore();

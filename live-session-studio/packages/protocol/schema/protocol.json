@@ -43,6 +43,11 @@
           "type": "number",
           "minimum": 0,
           "description": "Visible world height"
+        },
+        "vc": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lamport view clock counter"
         }
       },
       "required": [
@@ -611,14 +616,55 @@
       "additionalProperties": false
     },
     "ObjectDeletePayload": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "maxItems": 2000
+            }
+          },
+          "required": [
+            "ids"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RestorePayload": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 2000
         }
       },
       "required": [
-        "id"
+        "ids"
       ],
       "additionalProperties": false
     },
@@ -638,6 +684,11 @@
         "h": {
           "type": "number",
           "minimum": 0
+        },
+        "vc": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lamport view clock counter"
         }
       },
       "required": [
@@ -645,6 +696,23 @@
         "cy",
         "w",
         "h"
+      ],
+      "additionalProperties": false
+    },
+    "ClearPayload": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "strokes",
+            "objects",
+            "all"
+          ]
+        }
+      },
+      "required": [
+        "scope"
       ],
       "additionalProperties": false
     },
@@ -691,6 +759,12 @@
         "rev": {
           "type": "integer",
           "minimum": 0
+        },
+        "ephemeral": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
         }
       },
       "required": [
@@ -698,7 +772,8 @@
         "strokes",
         "view",
         "toolAccess",
-        "rev"
+        "rev",
+        "ephemeral"
       ],
       "additionalProperties": false
     },
@@ -738,6 +813,10 @@
         },
         "message": {
           "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true
         }
       },
       "required": [
@@ -771,6 +850,8 @@
         "object_add",
         "object_update",
         "object_delete",
+        "restore",
+        "clear",
         "view_update",
         "tool_access",
         "ephemeral",

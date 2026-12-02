@@ -1,0 +1,21 @@
+# Live Session Studio status
+
+## WP0 — Audit and correctness
+
+The checkout had a v1 protocol with generated TypeScript and Pydantic models, a FastAPI v2 room and WebSocket authority, Postgres write-behind persistence, and a React board shared by the real session and loopback harness. Room creation, join, admission, and end were implemented. The session chrome was scaffolding. The prototype shell, role layouts, browser media, synchronized widgets, asset library, and feedback still belong to WP1–WP8.
+
+| Claim | Audit result and evidence |
+| --- | --- |
+| (a) Fresh WebSocket ticket per connection | Verified in `wsTransport.ts` and its reconnect unit test. |
+| (b) Reconnect restores the snapshot and resends pending operations | Verified in `wsTransport.ts`, its replay unit test, and `contract-and-reconnect.spec.ts`. |
+| (c) Close codes 4401, 4403, 4408, 4409, 4410, and 4413 | Verified in `wsTransport.test.ts`. |
+| (d) FakeAuthority and real server snapshots agree | Verified by the normalized snapshot comparison in `contract-and-reconnect.spec.ts` against local FastAPI and Postgres. |
+| (e) Both +5 s and −5 s clock offsets converge | Verified in `viewSync.test.ts`. |
+| (f) Both real session roles use `ViewSyncController` over `WsTransport` | Verified. Added learner `view_info` on snapshot and viewport changes, and exercised the trainer receiving the update and the learner returning to the trainer’s view in the server-backed browser test. |
+| (g) ICE configuration comes from one authenticated endpoint | Verified at `GET /api/v2/ice-servers`. The client wrapper uses a Bearer header and the endpoint rejects requests that lack one. |
+
+Revision `0005_v2_room_scoped_board_ids` changed both board primary keys to `(room_id, id)`. Postgres upgrade and downgrade preserved seeded, soft-deleted pre-existing rows in both tables. A pytest regression verifies that distinct rooms can reuse object and stroke IDs and that deletion and restoration affect only the intended room. The existing flush retry test covers preserving pending operations after an injected failure. Browser-created board IDs now use UUIDv4.
+
+The real-server run also exposed two integration issues. A stale ticket response after a close and reconnect could open an extra socket. The transport now checks that a response belongs to the current connection attempt. The redaction filter now keeps Uvicorn’s structured access-log arguments and redacts sensitive values in them.
+
+Checks passed on local Postgres 15 with Chromium and FastAPI. Protocol Vitest passed 19 tests, web Vitest passed 35, pytest passed 64, and real-server Playwright passed 7. TypeScript typecheck and lint, Ruff for v2 and the server tests, and mypy for `app/v2` passed.

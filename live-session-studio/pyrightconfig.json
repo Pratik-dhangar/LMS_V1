@@ -1,0 +1,12 @@
+{
+  "venvPath": "apps/server",
+  "venv": ".venv",
+  "extraPaths": [
+    "apps/server"
+  ],
+  "pythonVersion": "3.12",
+  "include": [
+    "apps/server",
+    "scripts"
+  ]
+}

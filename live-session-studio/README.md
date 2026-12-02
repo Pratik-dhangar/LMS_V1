@@ -140,3 +140,67 @@ live-session-studio/
 ├── setup-local.bat               # Single-command Windows startup
 └── README.md
 ```
+
+---
+
+## v2 Backend Architecture & Auth Flow
+
+The v2 backend (`apps/server/app/v2/`) implements Protocol v1 over `/api/v2` and `/ws/v2`:
+
+### Auth & Admission Flow (Phase 2c)
+1. **Create Room (Trainer):** `POST /api/v2/rooms` returns `{ roomId, trainerToken, learnerJoinCode }` (8-char unambiguous join code, expires on room end or after 24h).
+2. **Join / Rejoin (Learner):**
+   - `POST /api/v2/rooms/{roomId}/join` (rate-limited: 5 attempts/min per IP & room) with `{ joinCode, displayName }` creates a stable `sub` UUID and returns `{ learnerToken (4h exp), state: "waiting" }`. Returns `409` after the learner is admitted.
+   - `POST /api/v2/rooms/{roomId}/rejoin` exchanges a valid unexpired `learnerToken` for a fresh one with the same `sub`.
+3. **WebSocket Ticket:** `POST /api/v2/rooms/{roomId}/ws-ticket` (room JWT in `Authorization: Bearer`) returns a single-use 30-second `{ ticket, expiresIn }`.
+4. **Connect WebSocket:** Both peers connect to `WS /ws/v2/{roomId}?ticket=<ticket>` (`?token=` is accepted only when `ENABLE_DEV_AUTH=true`). Role, `roomId`, and `sub` are derived strictly from the ticket/JWT (`4401` on invalid/expired/wrong-room; `4409` replaces same `sub`; `4403` refuses different `sub` on an occupied slot).
+5. **Waiting Gate & Admission:** While `waiting`, the learner receives only `peer` updates; mutations return `ERR_NOT_ADMITTED`. Trainer calls `POST /api/v2/rooms/{roomId}/admit`, `/reject`, or `/end` with `Authorization: Bearer <trainerToken>`. On `end`, the write-behind buffer flushes, sockets close with `4410`, the room is evicted from memory, and becomes read-only.
+6. **ICE Servers:** `GET /api/v2/ice-servers` (token required) issues ephemeral HMAC-SHA1 TURN REST credentials (`<expiry>:<roomId>`, 3600s TTL), or STUN-only servers if `TURN_URLS`/`TURN_SECRET` are unset.
+7. **Observability & Readiness:**
+   - Every v2 log line includes `[roomId=<id> role=<role>]`. `RedactSecretsFilter` redacts `token=` and `ticket=` values from application and Uvicorn access logs.
+   - `GET /readyz` verifies PostgreSQL connectivity (`SELECT 1`), returning `200` when ready or `503` if unavailable.
+
+### v2 Environment Variables
+| Variable | Default | Description |
+|---|---|---|
+| `APP_ENV` | `development` | Set to `production` to enforce strict `JWT_SECRET` and `TURN_SECRET` (>= 32 chars, no defaults). |
+| `JWT_SECRET` | Auto-generated (dev) | HS256 signing secret for v2 room JWTs (`SECRET_KEY` is a deprecated alias). |
+| `TURN_URLS` | `""` | Comma-separated or JSON array of TURN server URLs. |
+| `TURN_SECRET` | `""` | Shared secret for TURN REST HMAC-SHA1 credentials (required in production if `TURN_URLS` is set). |
+| `TURN_TTL_SECONDS` | `3600` | Ephemeral TURN credential TTL in seconds. |
+| `ENABLE_LEGACY_WS` | `false` | Mount legacy `/ws/rtc` and `/ws/whiteboard` endpoints when `true`. |
+| `ENABLE_DEV_AUTH` | `false` | Enable `POST /api/v2/auth/token` and `?token=` WS auth when `true`. |
+| `WS_HEARTBEAT_INTERVAL` | `20.0` | Idle seconds before server sends an `ephemeral` `ping`. |
+| `WS_HEARTBEAT_TIMEOUT` | `10.0` | Seconds to wait for `pong` before dropping socket (`4408`). |
+| `WRITE_BEHIND_FLUSH_INTERVAL` | `1.0` | Background DB flush cadence in seconds (exponential backoff 1s..30s on failure). |
+| `ROOM_IDLE_EVICT_SECONDS` | `600.0` | Seconds of zero-socket idle time after flush before evicting room from memory. |
+
+### Scaling Limitation (Single Instance Only)
+> **Note:** `app/v2` holds authoritative room state, connection registries, and the write-behind flush buffer in process memory. It is **single-instance only** today; multi-worker / multi-node deployment will require Redis Pub/Sub + shared state in a future phase.
+
+### Running the v2 Smoke Test
+```powershell
+# In-process (no running server required)
+apps\server\.venv\Scripts\python.exe scripts\smoke_ws.py --in-process
+
+# Against a running server on port 8002
+apps\server\.venv\Scripts\python.exe scripts\smoke_ws.py --base-url http://127.0.0.1:8002
+```
+
+### Local Docker Postgres & Test Database
+Start PostgreSQL via Docker Compose from `live-session-studio/`:
+```bash
+docker compose up -d postgres
+```
+Expected `DATABASE_URL` (in `apps/server/.env`):
+```env
+DATABASE_URL=postgresql+asyncpg://lss_user:lss_local_pass@127.0.0.1:5432/live_session_studio
+```
+Server tests (`pytest`) use a separate test database `lss_test`:
+```env
+TEST_DATABASE_URL=postgresql+asyncpg://lss_user:lss_local_pass@127.0.0.1:5432/lss_test
+```
+Create `lss_test` once if needed:
+```bash
+docker exec lss-postgres psql -U lss_user -d live_session_studio -c "CREATE DATABASE lss_test;"
+```

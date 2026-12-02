@@ -14,6 +14,11 @@ Generated Python Pydantic v2 models reside in `apps/server/app/protocol/generate
 - **Unbounded Plane:** All coordinates (`x`, `y`, `w`, `h`, `cx`, `cy`) are floating-point numbers in world canvas units.
 - **No 0..1 Normalization:** Viewports and objects are defined in unbounded world units.
 - **Peer View Alignment:** The Learner's viewport is transformed by centering on `(cx, cy)` and scaling to fit the visible world rectangle `(w, h)`.
+- **Board IDs:** Browsers create UUIDv4 identifiers for new board objects and strokes. Persistence scopes each identifier to its room. Existing string IDs remain valid.
+
+### WebRTC ICE configuration
+
+Request `GET /api/v2/ice-servers` with `Authorization: Bearer <room token>` before creating a peer connection. The response is `{ "iceServers": [...] }` in the browser's `RTCIceServer` format. Configured TURN credentials are short-lived and issued by the server.
 
 ---
 
@@ -53,29 +58,59 @@ Every message sent or received across the WebSocket connection wraps its payload
 | `stroke_commit` | Client $\to$ Server $\to$ Peer | Yes | Finished stroke; server stores and simplifies points | `{ id: string, pts: number[], color: string, width: number }` |
 | `object_add` | Client $\to$ Server $\to$ Peer | Yes | Adds a new canvas object | `{ obj: BoardObject }` |
 | `object_update` | Client $\to$ Server $\to$ Peer | Yes | Updates object properties with concurrency check | `{ id: string, rev: number, patch: Record<string, unknown> }` |
-| `object_delete` | Client $\to$ Server $\to$ Peer | Yes | Deletes an object from the canvas | `{ id: string }` |
-| `view_update` | Client $\to$ Server $\to$ Peer | Ephemeral (Last kept) | Synchronizes the author's visible world rectangle | `{ cx: number, cy: number, w: number, h: number }` |
+| `object_delete` | Trainer $\to$ Server $\to$ Peer | Yes (Trainer only) | Soft-deletes one or up to 2000 objects/strokes | `{ id: string } \| { ids: string[] }` |
+| `restore` | Trainer $\to$ Server $\to$ Peer | Yes (Trainer only) | Un-deletes strokes or objects by id (max 2000) and bumps rev | `{ ids: string[] }` |
+| `clear` | Trainer $\to$ Server $\to$ Peer | Yes (Trainer only) | Soft-deletes strokes, objects, or all items | `{ scope: "strokes" \| "objects" \| "all" }` |
+| `view_update` | Client $\to$ Server $\to$ Peer | Ephemeral (Last kept) | Synchronizes the author's visible world rectangle with Lamport view clock | `{ cx: number, cy: number, w: number, h: number, vc?: number }` |
 | `tool_access` | Trainer $\to$ Server $\to$ Learner | Yes (Trainer only) | Permissions granted by Trainer to Learner | `{ select: boolean, drag: boolean, draw: boolean, view: boolean }` |
 | `ephemeral` | Client $\to$ Server $\to$ Peer | No (Relay only) | Interactive widgets (stopwatch, music, Q&A, calculator, stickers, wait, freeze) and ephemeral topics | `{ topic: string, data: Record<string, unknown> }` |
 
 #### Ephemeral Topics
-The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) relays transient interactive events between peers without permanent database storage:
-- `view_info`: Synchronizes viewport position and dimension awareness with data `{ cx: number, cy: number, w: number, h: number }`.
-- `stopwatch`: Synchronizes stopwatch controls `{ action: "start" | "pause" | "reset", duration?: number }`.
-- `music`: Synchronizes audio cues and background music `{ track: string, action: "play" | "stop" }`.
-- `qa`: Relays interactive Q&A prompts and responses.
-- `calculator`: Toggles shared calculator tool state.
-- `stickers` / `reactions`: Relays transient celebratory stickers, balloons, and floating stars.
-- `wait` / `freeze`: Trainer-initiated screen lock or wait state.
+The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) relays transient interactive events between peers without permanent database storage. Unknown topics are rejected with `ERR_FORBIDDEN`. Waiting (not yet admitted) learners may only send `pong`.
+
+| Topic | Allowed Roles | Data Shape | Snapshot-Cached | Notes |
+|---|---|---|---|---|
+| `prompt` | `trainer` | `{ text: string }` | No | |
+| `qa_open` | `trainer` | `{ question: string, id: string }` | Yes | Cleared on `qa_close` |
+| `qa_close` | `trainer` | `{ id: string }` | No | Clears cached `qa_open` |
+| `freeze` | `trainer` | `{ frozen: boolean }` | Yes | |
+| `wait` | `trainer` | `{ on: boolean }` | Yes | |
+| `stopwatch` | `trainer` | `{ isRunning: boolean, elapsedMs: number, startedAt: number \| null }` | Yes | |
+| `music` | `trainer` | `{ action: "play" \| "stop" \| "volume", track?: string, volume?: number }` | Yes | |
+| `calculator` | `trainer` | `{ isOpen: boolean, display: string, allowed: boolean }` | Yes | Gates learner `calc_op` |
+| `sticker` | `trainer` | `{ type: "bubbles" \| "smileys" \| "balloons" \| "stars", count: number }` | No | |
+| `reaction` | `trainer` | `{ type: string }` | No | |
+| `prompt_meter` | `trainer` | `{ value: number }` (0..100) | No | |
+| `reinforcement` | `trainer` | `{ value: number, visible: boolean }` (0..100) | No | |
+| `media_state` | `trainer` | `{ id: string, playing: boolean, currentTime: number }` | No | |
+| `qa_answer` | `learner` | `{ id: string, text: string }` | No | |
+| `qa_submit` | `learner` | `{ id: string }` | No | |
+| `sticker_pop` | `learner` | `{ id: string }` | No | |
+| `calc_op` | `learner` | `{ key: string, display: string }` | No | Rejected (`ERR_FORBIDDEN`) unless `calculator.allowed` is `true` |
+| `view_info` | `trainer`, `learner` | `{ cx: number, cy: number, w: number, h: number }` | No | |
+| `rtc_offer` | `trainer`, `learner` | `{ sdp: string }` | No | Peer relay only, max 16 KB, admitted only |
+| `rtc_answer` | `trainer`, `learner` | `{ sdp: string }` | No | Peer relay only, max 16 KB, admitted only |
+| `rtc_ice` | `trainer`, `learner` | `{ candidate: unknown }` | No | Peer relay only, max 16 KB, admitted only |
+| `rtc_hangup` | `trainer`, `learner` | `{}` | No | Peer relay only, max 16 KB, admitted only |
+| `ping` | `trainer`, `learner` | `{}` | No | Heartbeat |
+| `pong` | `trainer`, `learner` | `{}` | No | Heartbeat (allowed for waiting learners) |
 
 ### 4.2 Server to Client
 
 | Message Type | Direction | Description | Payload Shape |
 |---|---|---|---|
-| `snapshot` | Server $\to$ Client | Full board state delivered upon room join / reconnect | `{ objects: BoardObject[], strokes: Stroke[], view: ViewRect, toolAccess: ToolAccess, rev: number }` |
+| `snapshot` | Server $\to$ Client | Full board state delivered upon room join / reconnect (and after admission) | `{ objects: BoardObject[], strokes: Stroke[], view: ViewRect, toolAccess: ToolAccess, rev: number, ephemeral: Record<string, Record<string, unknown>> }` |
 | `ack` | Server $\to$ Client | Acknowledges receipt and persistence of a mutation | `{ id: string, rev: number }` |
-| `error` | Server $\to$ Client | Error notifications (e.g. stale revision, unauthorized tool use) | `{ code: string, message: string }` |
+| `error` | Server $\to$ Client | Error notifications (`ERR_STALE_REVISION`, `ERR_FORBIDDEN`, `ERR_RATE_LIMITED`, `ERR_INVALID_MESSAGE`, `ERR_NOT_ADMITTED`) | `{ code: ErrorCode, message: string, data?: Record<string, unknown> }` |
 | `peer` | Server $\to$ Client | Peer connection and attendance status notifications | `{ role: "trainer" \| "learner", state: "connected" \| "disconnected" \| "waiting" \| "admitted" }` |
+
+### 4.3 WebSocket Close Codes
+- `4401`: Unauthorized (missing, invalid, expired, or wrong-room ticket/token, or rejected learner).
+- `4403`: Rejected by trainer during admission, or slot occupied by a different participant `sub`.
+- `4408`: Heartbeat timeout (no `pong` received after `ping`).
+- `4409`: Connection replaced by a newer socket for the same participant `sub`.
+- `4410`: Room has ended (read-only).
+- `4413`: Outbound send queue overflow on a stored message (client should reconnect and re-sync from `snapshot`).
 
 ---
 
@@ -109,9 +144,10 @@ All canvas objects inherit common spatial fields:
 
 ## 6. Concurrency & Revision Control
 - Every stored object and snapshot carries an integer `rev`.
-- On `object_update`, the client provides the expected `rev`.
-- If the server has a higher revision (`server.rev != client.rev`), the update is rejected with an `error` message (`code: "ERR_STALE_REVISION"`).
-- On valid update, the server increments `rev = server.rev + 1`, stores the patch, relays the update with the new revision to the peer, and sends an `ack` to the author.
+- On `object_update`, the client provides the base `rev`.
+- The server accepts the update when `client.rev == current.rev`, **OR** when the last write to that object came from the same sender and every patch key is a position/containment field in `{"x", "y", "w", "h", "bucketId"}` (allowing smooth high-frequency dragging without waiting for `ack`s; note that learners are still restricted to `{"x", "y", "bucketId"}` when `toolAccess.drag` is enabled).
+- Otherwise (stale `rev` on a non-position patch, or an interleaved write from the peer), the server rejects the update with `error` (`code: "ERR_STALE_REVISION"`, `data: { obj: currentObj }`).
+- On a valid update, the server increments `rev = current.rev + 1`, records the sender as the object's last writer, relays the update with the new revision to the peer, and sends an `ack` `{ id, rev }` to the author.
 
 ---
 

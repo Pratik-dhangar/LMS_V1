@@ -1,63 +1,75 @@
 """
-SQLAlchemy ORM models for Live Session Studio v2.
+SQLAlchemy 2 ORM models for Live Session Studio v2.
 All tables prefixed with `lss_` to prevent namespace collisions.
 """
-from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Float, DateTime, JSON
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
+
 from app.db.session import Base
 
 
 class LSSRoom(Base):
     __tablename__ = "lss_rooms"
 
-    id = Column(Integer, primary_key=True, index=True)
-    session_id = Column(String(100), unique=True, nullable=False, index=True)
-    trainer_id = Column(String(100), nullable=False, default="1", index=True)
-    learner_id = Column(String(100), nullable=True, default="2", index=True)
-    status = Column(String(20), nullable=False, default="active", index=True)
-    peer_state = Column(String(30), nullable=False, default="waiting")
-    tool_access = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    session_id: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    trainer_id: Mapped[str] = mapped_column(String(100), nullable=False, default="1", index=True)
+    learner_id: Mapped[str | None] = mapped_column(String(100), nullable=True, default="2", index=True)
+    join_code: Mapped[str] = mapped_column(String(20), nullable=False, default="000000")
+    learner_display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    admission_state: Mapped[str] = mapped_column(String(20), nullable=False, default="waiting")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", index=True)
+    peer_state: Mapped[str] = mapped_column(String(30), nullable=False, default="waiting")
+    tool_access: Mapped[dict[str, bool]] = mapped_column(
         JSON,
         nullable=False,
         default=lambda: {"select": True, "drag": True, "draw": True, "view": True},
     )
-    view_rect = Column(
+    view_rect: Mapped[dict[str, float]] = mapped_column(
         JSON,
         nullable=False,
         default=lambda: {"cx": 0.0, "cy": 0.0, "w": 1920.0, "h": 1080.0},
     )
-    rev = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+    rev: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), onupdate=func.now(), server_default=func.now()
+    )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<LSSRoom id={self.id} session_id={self.session_id} status={self.status}>"
 
 
 class LSSBoardObject(Base):
     __tablename__ = "lss_board_objects"
 
-    id = Column(String(100), primary_key=True, index=True)
-    session_id = Column(String(100), nullable=False, index=True)
-    kind = Column(String(30), nullable=False, index=True)
-    x = Column(Float, nullable=False)
-    y = Column(Float, nullable=False)
-    w = Column(Float, nullable=False)
-    h = Column(Float, nullable=False)
-    z = Column(Integer, nullable=False, default=0)
-    rev = Column(Integer, nullable=False, default=1)
-    bucket_id = Column(String(100), nullable=True, index=True)
-    props = Column(JSON, nullable=False, default=dict)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+    room_id: Mapped[str] = mapped_column(String(100), primary_key=True, index=True)
+    id: Mapped[str] = mapped_column(String(100), primary_key=True, index=True)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    x: Mapped[float] = mapped_column(Float, nullable=False)
+    y: Mapped[float] = mapped_column(Float, nullable=False)
+    w: Mapped[float] = mapped_column(Float, nullable=False)
+    h: Mapped[float] = mapped_column(Float, nullable=False)
+    z: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rev: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    bucket_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    props: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), onupdate=func.now(), server_default=func.now()
+    )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<LSSBoardObject id={self.id} kind={self.kind} rev={self.rev}>"
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         """Serialize into Protocol v1 BoardObject structure."""
-        data = {
+        data: dict[str, Any] = {
             "id": self.id,
             "kind": self.kind,
             "x": float(self.x),
@@ -76,18 +88,19 @@ class LSSBoardObject(Base):
 class LSSBoardStroke(Base):
     __tablename__ = "lss_board_strokes"
 
-    id = Column(String(100), primary_key=True, index=True)
-    session_id = Column(String(100), nullable=False, index=True)
-    pts = Column(JSON, nullable=False)  # flat [x0, y0, x1, y1, ...]
-    color = Column(String(50), nullable=False)
-    width = Column(Float, nullable=False)
-    author = Column(String(20), nullable=False)  # "trainer" | "learner"
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    room_id: Mapped[str] = mapped_column(String(100), primary_key=True, index=True)
+    id: Mapped[str] = mapped_column(String(100), primary_key=True, index=True)
+    pts: Mapped[list[float]] = mapped_column(JSON, nullable=False)
+    color: Mapped[str] = mapped_column(String(50), nullable=False)
+    width: Mapped[float] = mapped_column(Float, nullable=False)
+    author: Mapped[str] = mapped_column(String(20), nullable=False)
+    deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<LSSBoardStroke id={self.id} author={self.author}>"
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         """Serialize into Protocol v1 Stroke structure."""
         return {
             "id": self.id,

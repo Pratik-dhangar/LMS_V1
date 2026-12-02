@@ -7,15 +7,17 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.v2.logging_utils import install_redaction_filter
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+install_redaction_filter()
 logger = logging.getLogger(__name__)
 
 
@@ -49,14 +51,18 @@ async def _seed_demo_profiles() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup: ensure upload dirs exist and seed demo profiles."""
+    """Startup: ensure upload dirs exist, seed demo profiles, and manage v2 write-behind flush."""
+    from app.v2.state import manager
+
     Path(settings.UPLOADS_DIR).mkdir(parents=True, exist_ok=True)
     Path(settings.RECORDINGS_DIR).mkdir(parents=True, exist_ok=True)
     Path(settings.UPLOADS_DIR + "/materials").mkdir(parents=True, exist_ok=True)
     Path(settings.UPLOADS_DIR + "/chat").mkdir(parents=True, exist_ok=True)
 
     await _seed_demo_profiles()
+    manager.ensure_flush_loop()
     yield
+    await manager.stop_and_flush()
     logger.info("Shutting down Live Session Studio backend.")
 
 
@@ -112,6 +118,22 @@ else:
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "service": "live-session-studio"}
+
+
+@app.get("/readyz")
+async def readyz(response: Response):
+    """Readiness probe that verifies database connectivity."""
+    from sqlalchemy import text
+    from app.db.session import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT 1"))
+        return {"status": "ready", "database": "ok"}
+    except Exception as exc:
+        logger.error("Readiness check failed: %s", exc)
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "not_ready", "database": "error"}
 
 
 @app.get("/api/ice-servers")

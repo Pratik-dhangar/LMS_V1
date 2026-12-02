@@ -13,6 +13,7 @@ export interface ViewRect {
   cy: number;
   w: number;
   h: number;
+  vc?: number;
 }
 
 export interface ToolAccess {
@@ -149,8 +150,14 @@ export interface ObjectUpdatePayload {
   patch: Record<string, unknown>;
 }
 
-export interface ObjectDeletePayload {
-  id: string;
+export type ObjectDeletePayload = { id: string } | { ids: string[] };
+
+export interface RestorePayload {
+  ids: string[];
+}
+
+export interface ClearPayload {
+  scope: 'strokes' | 'objects' | 'all';
 }
 
 export interface ViewUpdatePayload {
@@ -158,6 +165,7 @@ export interface ViewUpdatePayload {
   cy: number;
   w: number;
   h: number;
+  vc?: number;
 }
 
 export type ToolAccessPayload = ToolAccess;
@@ -173,6 +181,7 @@ export interface SnapshotPayload {
   view: ViewRect;
   toolAccess: ToolAccess;
   rev: number;
+  ephemeral: Record<string, Record<string, unknown>>;
 }
 
 export interface AckPayload {
@@ -190,6 +199,7 @@ export type ErrorCode =
 export interface ErrorPayload {
   code: ErrorCode;
   message: string;
+  data?: Record<string, unknown>;
 }
 
 export interface PeerPayload {
@@ -204,6 +214,8 @@ export type MessageType =
   | 'object_add'
   | 'object_update'
   | 'object_delete'
+  | 'restore'
+  | 'clear'
   | 'view_update'
   | 'tool_access'
   | 'ephemeral'
@@ -228,6 +240,8 @@ export type StrokeCommitMessage = Envelope<StrokeCommitPayload> & { type: 'strok
 export type ObjectAddMessage = Envelope<ObjectAddPayload> & { type: 'object_add' };
 export type ObjectUpdateMessage = Envelope<ObjectUpdatePayload> & { type: 'object_update' };
 export type ObjectDeleteMessage = Envelope<ObjectDeletePayload> & { type: 'object_delete' };
+export type RestoreMessage = Envelope<RestorePayload> & { type: 'restore' };
+export type ClearMessage = Envelope<ClearPayload> & { type: 'clear' };
 export type ViewUpdateMessage = Envelope<ViewUpdatePayload> & { type: 'view_update' };
 export type ToolAccessMessage = Envelope<ToolAccessPayload> & { type: 'tool_access' };
 export type EphemeralMessage = Envelope<EphemeralPayload> & { type: 'ephemeral' };
@@ -243,6 +257,8 @@ export type ProtocolMessage =
   | ObjectAddMessage
   | ObjectUpdateMessage
   | ObjectDeleteMessage
+  | RestoreMessage
+  | ClearMessage
   | ViewUpdateMessage
   | ToolAccessMessage
   | EphemeralMessage

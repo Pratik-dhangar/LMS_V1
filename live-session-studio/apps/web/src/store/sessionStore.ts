@@ -7,11 +7,15 @@ import type {
   BoardObject,
   Stroke,
 } from '@live-session-studio/protocol';
+import type { TransportStatus } from '../features/session/transport';
 
 interface SessionState {
   sessionId: string;
   role: Role;
   peerState: PeerState;
+  connectionStatus: TransportStatus;
+  lastError: string | null;
+  retryCount: number;
   view: ViewRect;
   toolAccess: ToolAccess;
   objects: Record<string, BoardObject>;
@@ -22,6 +26,7 @@ interface SessionState {
   setSessionId: (id: string) => void;
   setRole: (role: Role) => void;
   setPeerState: (state: PeerState) => void;
+  setConnectionState: (status: TransportStatus, lastError?: string | null, retryCount?: number) => void;
   updateView: (view: Partial<ViewRect>) => void;
   setToolAccess: (access: Partial<ToolAccess>) => void;
   setObjects: (objects: BoardObject[]) => void;
@@ -37,6 +42,9 @@ export const useSessionStore = create<SessionState>((set) => ({
   sessionId: 'demo-session',
   role: 'trainer',
   peerState: 'waiting',
+  connectionStatus: 'idle',
+  lastError: null,
+  retryCount: 0,
   view: { cx: 0, cy: 0, w: 1920, h: 1080 },
   toolAccess: { select: true, drag: true, draw: true, view: true },
   objects: {},
@@ -46,6 +54,12 @@ export const useSessionStore = create<SessionState>((set) => ({
   setSessionId: (sessionId) => set({ sessionId }),
   setRole: (role) => set({ role }),
   setPeerState: (peerState) => set({ peerState }),
+  setConnectionState: (connectionStatus, lastError = null, retryCount) =>
+    set((s) => ({
+      connectionStatus,
+      lastError,
+      retryCount: retryCount ?? s.retryCount,
+    })),
   updateView: (v) => set((s) => ({ view: { ...s.view, ...v } })),
   setToolAccess: (a) => set((s) => ({ toolAccess: { ...s.toolAccess, ...a } })),
   setObjects: (objs) =>

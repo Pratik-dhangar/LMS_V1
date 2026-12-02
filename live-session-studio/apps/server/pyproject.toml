@@ -6,3 +6,15 @@ description = "Standalone Live Session Studio - FastAPI backend"
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.backends.legacy:build"
+
+[tool.mypy]
+python_version = "3.12"
+exclude = ["app/protocol/generated\\.py$"]
+
+[[tool.mypy.overrides]]
+module = ["app.protocol.generated", "app.protocol.models"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["jose", "jose.*"]
+ignore_missing_imports = true

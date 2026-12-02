@@ -1,15 +1,32 @@
 """
 Standalone Live Session Studio - Settings
 """
+import json
+import logging
 import os
 import secrets
 from typing import List, Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
-import json
+
+logger = logging.getLogger(__name__)
+
+KNOWN_WEAK_SECRETS = {
+    "",
+    "changeme",
+    "secret",
+    "dev-secret",
+    "default",
+    "password",
+    "your-secret-key",
+    "jwt-secret",
+    "turn-secret",
+}
 
 
 class Settings(BaseSettings):
+    APP_ENV: str = "development"  # development | production
+
     # Database - standalone independent DB
     DATABASE_URL: Optional[str] = None
     DB_USER: str = "lss_user"
@@ -20,6 +37,7 @@ class Settings(BaseSettings):
 
     # Security - generate a local secret; never reuse LMS key
     SECRET_KEY: str = ""
+    JWT_SECRET: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours for demo
     ALGORITHM: str = "HS256"
 
@@ -68,6 +86,18 @@ class Settings(BaseSettings):
 
     # Legacy WebSocket endpoints flag (default false)
     ENABLE_LEGACY_WS: bool = False
+    ENABLE_DEV_AUTH: bool = False
+
+    # TURN REST credentials
+    TURN_URLS: str = ""
+    TURN_SECRET: str = ""
+    TURN_TTL_SECONDS: int = 3600
+
+    # WebSocket heartbeat & write-behind flush settings
+    WS_HEARTBEAT_INTERVAL: float = 20.0
+    WS_HEARTBEAT_TIMEOUT: float = 10.0
+    WRITE_BEHIND_FLUSH_INTERVAL: float = 1.0
+    ROOM_IDLE_EVICT_SECONDS: float = 600.0
 
     class Config:
         env_file = ".env"
@@ -75,10 +105,41 @@ class Settings(BaseSettings):
         extra = "ignore"
 
 
-settings = Settings()
+def validate_and_init_secrets(cfg: Settings) -> None:
+    """
+    Validate secrets in production mode; auto-generate ephemeral secrets in dev mode.
+    Raises ValueError if APP_ENV=production and JWT_SECRET or TURN_SECRET are missing/weak/short.
+    """
+    is_prod = cfg.APP_ENV.strip().lower() == "production"
 
-# Auto-generate secrets if not set (first-run safety)
-if not settings.SECRET_KEY:
-    settings.SECRET_KEY = secrets.token_hex(32)
-if not settings.FILE_SIGNING_SECRET:
-    settings.FILE_SIGNING_SECRET = secrets.token_hex(32)
+    if not cfg.JWT_SECRET and cfg.SECRET_KEY:
+        logger.warning("SECRET_KEY is deprecated; please migrate to JWT_SECRET.")
+        cfg.JWT_SECRET = cfg.SECRET_KEY
+
+    if is_prod:
+        jwt_val = cfg.JWT_SECRET.strip()
+        if not jwt_val or jwt_val.lower() in KNOWN_WEAK_SECRETS or len(jwt_val) < 32:
+            raise ValueError(
+                "APP_ENV=production requires JWT_SECRET to be at least 32 characters and not a default value."
+            )
+        if cfg.TURN_URLS.strip():
+            turn_val = cfg.TURN_SECRET.strip()
+            if not turn_val or turn_val.lower() in KNOWN_WEAK_SECRETS or len(turn_val) < 32:
+                raise ValueError(
+                    "APP_ENV=production with TURN_URLS set requires TURN_SECRET >= 32 characters and not a default value."
+                )
+        if not cfg.SECRET_KEY:
+            cfg.SECRET_KEY = cfg.JWT_SECRET
+        if not cfg.FILE_SIGNING_SECRET:
+            cfg.FILE_SIGNING_SECRET = secrets.token_hex(32)
+    else:
+        if not cfg.JWT_SECRET:
+            cfg.JWT_SECRET = secrets.token_hex(32)
+        if not cfg.SECRET_KEY:
+            cfg.SECRET_KEY = cfg.JWT_SECRET
+        if not cfg.FILE_SIGNING_SECRET:
+            cfg.FILE_SIGNING_SECRET = secrets.token_hex(32)
+
+
+settings = Settings()
+validate_and_init_secrets(settings)
