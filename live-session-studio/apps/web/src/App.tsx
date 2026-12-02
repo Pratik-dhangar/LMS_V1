@@ -1,8 +1,12 @@
 import React from 'react';
 import { HarnessPage } from './features/board/HarnessPage';
-import { CreateRoomPage, JoinRoomPage, SessionPage } from './features/session/RoomPages';
+import { CreateRoomPage, JoinRoomPage } from './features/session/RoomEntryPages';
+import { SessionPage } from './features/session/RoomPages';
+import { SessionErrorBoundary } from './features/session/SessionErrorBoundary';
+import { ThemeProvider } from './ui/ThemeProvider';
+import { ToastProvider } from './ui/Toast';
 
-export const App: React.FC = () => {
+const Routes: React.FC = () => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
 
   if (path === '/harness') {
@@ -12,13 +16,19 @@ export const App: React.FC = () => {
     return <JoinRoomPage />;
   }
   if (path.startsWith('/session/')) {
-    const roomId = decodeURIComponent(path.slice('/session/'.length).replace(/\/+$/, ''));
+    const roomId = path.slice('/session/'.length).replace(/\/+$/, '');
     if (roomId) {
-      return <SessionPage roomId={roomId} />;
+      return <SessionErrorBoundary key={roomId}><RoomRoute encodedId={roomId} /></SessionErrorBoundary>;
     }
   }
 
   return <CreateRoomPage />;
 };
+
+function RoomRoute({ encodedId }: { encodedId: string }) {
+  return <SessionPage roomId={decodeURIComponent(encodedId)} />;
+}
+
+export const App: React.FC = () => <ThemeProvider><ToastProvider><Routes /></ToastProvider></ThemeProvider>;
 
 export default App;

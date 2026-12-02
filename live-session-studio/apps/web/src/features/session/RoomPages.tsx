@@ -21,6 +21,9 @@ import type {
   ToolAccess,
 } from '@live-session-studio/protocol';
 import { useSessionStore } from '../../store/sessionStore';
+import { Pill } from '../../ui/primitives';
+import { ThemeButton } from '../../ui/ThemeProvider';
+import { useToast } from '../../ui/Toast';
 import {
   performRedo,
   performUndo,
@@ -40,222 +43,15 @@ import type { RelayPayloadMap, RelayableMessageType } from '../board/loopbackRel
 import { ViewSyncController, type SendRelayFn } from '../board/viewSync';
 import {
   admitLearner,
-  createRoom,
   endRoom,
-  joinRoom,
   loadRoomAuth,
   rejectLearner,
   rejoinRoom,
   saveRoomAuth,
 } from './api';
-import type { TransportStatusEvent } from './transport';
+import { sessionStrings as copy } from './sessionStrings';
+import type { TransportStatus, TransportStatusEvent } from './transport';
 import { WsTransport } from './wsTransport';
-
-function navigateTo(path: string): void {
-  window.location.assign(path);
-}
-
-export const CreateRoomPage: React.FC = () => {
-  const [creating, setCreating] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [created, setCreated] = React.useState<{
-    roomId: string;
-    learnerJoinCode: string;
-  } | null>(null);
-
-  const handleCreate = async (): Promise<void> => {
-    setCreating(true);
-    setError(null);
-    try {
-      const res = await createRoom();
-      saveRoomAuth(res.roomId, { token: res.trainerToken, role: 'trainer' });
-      setCreated({ roomId: res.roomId, learnerJoinCode: res.learnerJoinCode });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create room');
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const joinLink = created
-    ? `${window.location.origin}/join?roomId=${encodeURIComponent(created.roomId)}&code=${encodeURIComponent(created.learnerJoinCode)}`
-    : '';
-
-  return (
-    <div className="min-h-screen w-screen bg-neutral-950 text-neutral-100 flex flex-col">
-      <header className="h-14 border-b border-neutral-800 bg-neutral-900/80 px-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-rose-800 flex items-center justify-center font-bold text-white">
-            LS
-          </div>
-          <div>
-            <h1 className="text-sm font-semibold">Live Session Studio</h1>
-            <p className="text-xs text-neutral-400">Infinite Synced Canvas</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 text-xs">
-          <span className="px-2 py-1 rounded bg-neutral-800 border border-neutral-700 text-neutral-300">
-            Protocol v1
-          </span>
-          <a href="/join" className="text-sky-400 hover:underline">
-            Join a Room
-          </a>
-          <a href="/harness" className="text-neutral-400 hover:underline">
-            Canvas Harness
-          </a>
-        </div>
-      </header>
-
-      <main className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6 space-y-4 shadow-xl">
-          <h2 className="text-lg font-semibold">Create 1-to-1 Session</h2>
-          <p className="text-xs text-neutral-400">
-            Start a trainer room and share the join code or link with your learner.
-          </p>
-
-          {error && (
-            <div className="p-2.5 rounded bg-rose-950/70 border border-rose-700 text-rose-200 text-xs">
-              {error}
-            </div>
-          )}
-
-          {!created ? (
-            <button
-              type="button"
-              data-testid="create-room-btn"
-              disabled={creating}
-              onClick={() => void handleCreate()}
-              className="w-full py-2.5 px-4 rounded-lg bg-rose-700 hover:bg-rose-600 disabled:opacity-50 text-sm font-medium text-white"
-            >
-              {creating ? 'Creating room...' : 'Create Room as Trainer'}
-            </button>
-          ) : (
-            <div className="space-y-3" data-testid="room-created-card">
-              <div className="p-3 rounded-lg bg-neutral-950 border border-neutral-800 space-y-1.5 text-xs">
-                <div>
-                  <span className="text-neutral-400">Room ID: </span>
-                  <span className="font-mono text-neutral-100" data-testid="created-room-id">
-                    {created.roomId}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-neutral-400">Join Code: </span>
-                  <span className="font-mono font-bold text-emerald-400" data-testid="created-join-code">
-                    {created.learnerJoinCode}
-                  </span>
-                </div>
-                <div className="break-all">
-                  <span className="text-neutral-400">Learner Link: </span>
-                  <a
-                    href={joinLink}
-                    data-testid="created-join-link"
-                    className="text-sky-400 hover:underline font-mono"
-                  >
-                    {joinLink}
-                  </a>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                data-testid="enter-session-btn"
-                onClick={() => navigateTo(`/session/${encodeURIComponent(created.roomId)}`)}
-                className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-sm font-medium text-white"
-              >
-                Enter Session
-              </button>
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
-  );
-};
-
-export const JoinRoomPage: React.FC = () => {
-  const params =
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-  const [roomId, setRoomId] = React.useState(params?.get('roomId') ?? '');
-  const [joinCode, setJoinCode] = React.useState(params?.get('code') ?? '');
-  const [displayName, setDisplayName] = React.useState('Learner');
-  const [submitting, setSubmitting] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-    try {
-      const cleanRoom = roomId.trim();
-      const res = await joinRoom(cleanRoom, joinCode.trim(), displayName.trim() || 'Learner');
-      saveRoomAuth(cleanRoom, { token: res.learnerToken, role: 'learner' });
-      navigateTo(`/session/${encodeURIComponent(cleanRoom)}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to join room');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen w-screen bg-neutral-950 text-neutral-100 flex items-center justify-center p-6">
-      <form
-        onSubmit={(e) => void handleSubmit(e)}
-        className="w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6 space-y-4 shadow-xl"
-      >
-        <h1 className="text-lg font-semibold">Join Live Session</h1>
-        {error && (
-          <div
-            data-testid="join-error"
-            className="p-2.5 rounded bg-rose-950/70 border border-rose-700 text-rose-200 text-xs"
-          >
-            {error}
-          </div>
-        )}
-        <div className="space-y-1">
-          <label className="block text-xs text-neutral-400">Room ID</label>
-          <input
-            data-testid="join-room-id"
-            required
-            value={roomId}
-            onChange={(e) => setRoomId(e.target.value)}
-            className="w-full px-3 py-2 rounded bg-neutral-950 border border-neutral-700 text-sm"
-            placeholder="room_..."
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="block text-xs text-neutral-400">Join Code</label>
-          <input
-            data-testid="join-code-input"
-            required
-            value={joinCode}
-            onChange={(e) => setJoinCode(e.target.value)}
-            className="w-full px-3 py-2 rounded bg-neutral-950 border border-neutral-700 text-sm font-mono"
-            placeholder="8-character code"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="block text-xs text-neutral-400">Your Name</label>
-          <input
-            data-testid="join-name-input"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            className="w-full px-3 py-2 rounded bg-neutral-950 border border-neutral-700 text-sm"
-            placeholder="Learner"
-          />
-        </div>
-        <button
-          type="submit"
-          data-testid="join-submit-btn"
-          disabled={submitting}
-          className="w-full py-2.5 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-sm font-medium text-white"
-        >
-          {submitting ? 'Joining...' : 'Join Room'}
-        </button>
-      </form>
-    </div>
-  );
-};
 
 export interface SessionRuntime {
   boardStore: StoreApi<BoardState>;
@@ -292,6 +88,7 @@ const DEMO_SVG =
   );
 
 export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
+  const showToast = useToast();
   const auth = React.useMemo(() => loadRoomAuth(roomId), [roomId]);
   const [ended, setEnded] = React.useState(false);
   const [confirmEnd, setConfirmEnd] = React.useState(false);
@@ -300,7 +97,7 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
   const [fatalReason, setFatalReason] = React.useState<string | null>(null);
   const itemSeqRef = React.useRef(0);
 
-  const { connectionStatus, lastError, peerState, setPeerState, setConnectionState, setSessionId, setRole } =
+  const { connectionStatus, peerState, setPeerState, setConnectionState, setSessionId, setRole } =
     useSessionStore();
 
   const runtimeRef = React.useRef<SessionRuntime | null>(null);
@@ -501,22 +298,33 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
       token={auth.token}
       rt={rt}
       connectionStatus={connectionStatus}
-      lastError={lastError}
       peerState={peerState}
       learnerWaitingModal={learnerWaitingModal}
       confirmEnd={confirmEnd}
       setConfirmEnd={setConfirmEnd}
       onAdmit={async () => {
-        await admitLearner(roomId, auth.token);
-        setLearnerWaitingModal(false);
+        try {
+          await admitLearner(roomId, auth.token);
+          setLearnerWaitingModal(false);
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : copy.actionError, true);
+        }
       }}
       onReject={async () => {
-        await rejectLearner(roomId, auth.token);
-        setLearnerWaitingModal(false);
+        try {
+          await rejectLearner(roomId, auth.token);
+          setLearnerWaitingModal(false);
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : copy.actionError, true);
+        }
       }}
       onEndSession={async () => {
-        await endRoom(roomId, auth.token);
-        setEnded(true);
+        try {
+          await endRoom(roomId, auth.token);
+          setEnded(true);
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : copy.actionError, true);
+        }
       }}
       itemSeqRef={itemSeqRef}
     />
@@ -528,8 +336,7 @@ interface ActiveSessionBoardProps {
   role: Role;
   token: string;
   rt: SessionRuntime;
-  connectionStatus: string;
-  lastError: string | null;
+  connectionStatus: TransportStatus;
   peerState: string;
   learnerWaitingModal: boolean;
   confirmEnd: boolean;
@@ -545,7 +352,6 @@ const ActiveSessionBoard: React.FC<ActiveSessionBoardProps> = ({
   role,
   rt,
   connectionStatus,
-  lastError,
   peerState,
   learnerWaitingModal,
   confirmEnd,
@@ -663,10 +469,10 @@ const ActiveSessionBoard: React.FC<ActiveSessionBoardProps> = ({
           <span className="font-semibold">Live Session Studio</span>
           <span className="font-mono text-neutral-400">{roomId}</span>
           <span className="px-2 py-0.5 rounded bg-neutral-800 uppercase">{role}</span>
-          <span data-testid="connection-status" className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
-            {connectionStatus}
-            {lastError ? ` (${lastError})` : ''}
-          </span>
+          <Pill data-testid="connection-status" data-state={connectionStatus} role="status">
+            {copy.connection[connectionStatus]}
+          </Pill>
+          <ThemeButton />
           <span data-testid="peer-state" className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
             peer: {peerState}
           </span>

@@ -237,13 +237,23 @@ test.describe('Contract & Reconnect Tests (TRANSPORT=server)', () => {
 
     await trainerPage.goto(`/session/${pair.roomId}`);
     await learnerPage.goto(`/session/${pair.roomId}`);
-    await expect(trainerPage.getByTestId('connection-status')).toContainText('open');
-    await expect(learnerPage.getByTestId('connection-status')).toContainText('open');
+    await expect(trainerPage.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
+    await expect(learnerPage.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
 
     const readLearnerFrame = () => trainerPage.evaluate(
       () => window.__SESSION_RUNTIME__!.boardStore.getState().learnerView,
     );
-    await expect.poll(readLearnerFrame).not.toBeNull();
+    await expect(learnerPage.getByTestId('session-board')).toBeVisible();
+    const currentLearnerFrame = await learnerPage.evaluate(() => {
+      const { camera, viewport } = window.__SESSION_RUNTIME__!.boardStore.getState();
+      return {
+        cx: (viewport.width / 2 - camera.tx) / camera.scale,
+        cy: (viewport.height / 2 - camera.ty) / camera.scale,
+        w: viewport.width / camera.scale,
+        h: viewport.height / camera.scale,
+      };
+    });
+    await expect.poll(readLearnerFrame).toEqual(currentLearnerFrame);
     const originalFrame = await readLearnerFrame();
     await learnerPage.getByTestId('session-board').hover();
     await learnerPage.mouse.wheel(0, -120);
@@ -266,8 +276,8 @@ test.describe('Contract & Reconnect Tests (TRANSPORT=server)', () => {
       const t = window.__SESSION_RUNTIME__!.transport as unknown as { ws: WebSocket | null };
       t.ws?.close(4408, 'Simulated server drop');
     });
-    await expect(learnerPage.getByTestId('connection-status')).toContainText('reconnecting');
-    await expect(learnerPage.getByTestId('connection-status')).toContainText('open');
+    await expect(learnerPage.getByTestId('connection-status')).toHaveAttribute('data-state', 'reconnecting');
+    await expect(learnerPage.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
     await expect(learnerPage.getByTestId(`bucket-${bucketId}`)).toBeVisible();
     const learnerObjCount = await learnerPage.evaluate(
       () => window.__SESSION_RUNTIME__!.boardStore.getState().objects.length,
@@ -276,13 +286,13 @@ test.describe('Contract & Reconnect Tests (TRANSPORT=server)', () => {
 
     // (b) Trainer reloads the page and keeps the board
     await trainerPage.reload();
-    await expect(trainerPage.getByTestId('connection-status')).toContainText('open');
+    await expect(trainerPage.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
     await expect(trainerPage.getByTestId(`bucket-${bucketId}`)).toBeVisible();
 
     // (c) Two trainer tabs: first shows "opened in another tab" and does not reconnect
     const trainerPage2 = await trainerCtx.newPage();
     await trainerPage2.goto(`/session/${pair.roomId}`);
-    await expect(trainerPage2.getByTestId('connection-status')).toContainText('open');
+    await expect(trainerPage2.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
     await expect(trainerPage.getByTestId('session-fatal-reason')).toHaveText('opened in another tab');
 
     // (d) Second browser using the same join code after admission gets 409 and cannot take over

@@ -29,7 +29,11 @@ export interface CreateRoomResponse {
 
 export interface JoinRoomResponse {
   learnerToken: string;
-  status: string;
+  state: string;
+}
+
+interface JoinByCodeResponse extends JoinRoomResponse {
+  roomId: string;
 }
 
 export interface RejoinRoomResponse {
@@ -122,6 +126,13 @@ export async function joinRoom(
     },
     fetchImpl,
   );
+}
+
+export async function joinRoomByCode(joinCode: string, displayName: string): Promise<JoinByCodeResponse> {
+  return requestJson<JoinByCodeResponse>('/api/v2/rooms/join', {
+    method: 'POST',
+    body: JSON.stringify({ joinCode, displayName }),
+  });
 }
 
 export async function rejoinRoom(

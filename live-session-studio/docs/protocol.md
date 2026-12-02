@@ -20,6 +20,10 @@ Generated Python Pydantic v2 models reside in `apps/server/app/protocol/generate
 
 Request `GET /api/v2/ice-servers` with `Authorization: Bearer <room token>` before creating a peer connection. The response is `{ "iceServers": [...] }` in the browser's `RTCIceServer` format. Configured TURN credentials are short-lived and issued by the server.
 
+### Join by code
+
+`POST /api/v2/rooms/join` accepts `{ "joinCode": "...", "displayName": "..." }` and returns `{ "roomId": "...", "learnerToken": "...", "state": "waiting" }` for a new learner. The server applies the same admission checks as `POST /api/v2/rooms/{roomId}/join`, which is used when an invite link identifies the room.
+
 ---
 
 ## 3. Message Envelope

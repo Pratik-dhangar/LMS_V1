@@ -98,8 +98,8 @@ async function createSession(browser: Browser): Promise<BridgedSession> {
   await expect(learnerPage.getByTestId('session-board')).toBeVisible();
 
   // Wait for WS open and set initial toolAccess: select=false, drag=false, draw=false, view=false
-  await expect(trainerPage.getByTestId('connection-status')).toContainText('open');
-  await expect(learnerPage.getByTestId('connection-status')).toContainText('open');
+  await expect(trainerPage.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
+  await expect(learnerPage.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
   await trainerPage.evaluate(() => {
     const rt = window.__SESSION_RUNTIME__!;
     const init = { select: false, drag: false, draw: false, view: false };

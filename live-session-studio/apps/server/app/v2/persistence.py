@@ -3,7 +3,7 @@ Write-behind database persistence operations for Live Session Studio v2.
 Database sessions are strictly short-lived (never held open across websocket receives).
 """
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, select, update
@@ -136,6 +136,19 @@ async def load_room_from_db(room_id: str) -> LoadedRoomData | None:
             deleted_objects=deleted_objects,
             deleted_strokes=deleted_strokes,
         )
+
+
+async def resolve_join_code(code: str, ttl_seconds: float) -> str | None:
+    """Resolve an active code only when it identifies a single room."""
+    cutoff = datetime.now(UTC) - timedelta(seconds=ttl_seconds)
+    async with AsyncSessionLocal() as db:
+        matches = await db.scalars(
+            select(LSSRoom.session_id).where(
+                LSSRoom.join_code == code, LSSRoom.status == "active", LSSRoom.created_at > cutoff,
+            ).limit(2)
+        )
+        room_ids = matches.all()
+        return room_ids[0] if len(room_ids) == 1 else None
 
 
 async def flush_room_changes(room_id: str, changes: PendingChanges) -> None:

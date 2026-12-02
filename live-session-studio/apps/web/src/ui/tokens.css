@@ -1,0 +1,29 @@
+:root {
+  --studio-bg: #f4f1ed;
+  --studio-surface: #fff;
+  --studio-subtle: #faf8f5;
+  --studio-ink: #1f1b16;
+  --studio-muted: #6b645c;
+  --studio-line: #e4ded6;
+  --studio-brand: #7a2c2c;
+  --studio-on-brand: #fff;
+  --studio-accent: #db9d32;
+  --studio-success: #16a34a;
+  --studio-danger: #dc2626;
+  --studio-shadow: 0 8px 24px rgb(40 25 10 / 12%);
+  --studio-radius: 14px;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --studio-bg: #131010;
+  --studio-surface: #1e1a18;
+  --studio-subtle: #262120;
+  --studio-ink: #f3eee8;
+  --studio-muted: #a69d93;
+  --studio-line: #363029;
+  --studio-brand: #d2665c;
+  --studio-on-brand: #131010;
+  --studio-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+  color-scheme: dark;
+}

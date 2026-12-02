@@ -1,4 +1,5 @@
 import React from 'react';
+import { Toast } from '../../ui/Toast';
 import type { StoreApi } from 'zustand/vanilla';
 import type { BoardState, ViewportSize } from './boardStore';
 import { ObjectLayer } from './ObjectLayer';
@@ -30,7 +31,7 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
   const pointerHandlers = usePointerRouter(store, containerRef, { viewSync, send });
   const [toast, setToast] = React.useState<string | null>(() => store.getState().toastMessage);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     return store.subscribe((s, prev) => {
       if (s.toastMessage !== prev.toastMessage) {
         setToast(s.toastMessage);
@@ -62,11 +63,8 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
         learnerViewport={learnerViewport}
       />
       {toast && (
-        <div
-          data-testid="board-toast"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded bg-amber-900/95 border border-amber-500 text-amber-100 text-xs shadow-lg"
-        >
-          {toast}
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-50">
+          <Toast message={toast} testId="board-toast" error />
         </div>
       )}
     </div>

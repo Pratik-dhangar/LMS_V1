@@ -1,0 +1,112 @@
+import { forwardRef, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
+import * as RadixDialog from '@radix-ui/react-dialog';
+import * as RadixPopover from '@radix-ui/react-popover';
+import * as RadixSwitch from '@radix-ui/react-switch';
+import * as RadixTabs from '@radix-ui/react-tabs';
+import * as RadixTooltip from '@radix-ui/react-tooltip';
+
+type ButtonProps = ComponentPropsWithoutRef<'button'> & { variant?: 'default' | 'primary' | 'ghost' };
+
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { type = 'button', variant = 'default', className = '', ...props }, ref,
+) {
+  return <button ref={ref} type={type} className={`ui-button ${className}`} data-variant={variant} {...props} />;
+});
+
+export const IconButton = forwardRef<HTMLButtonElement, ButtonProps & { label: string }>(function IconButton(
+  { label, className = '', ...props }, ref,
+) {
+  return <Button ref={ref} className={`ui-icon-button ${className}`} aria-label={label} title={label} {...props} />;
+});
+
+export function Toggle({ label, className = '', ...props }: ComponentPropsWithoutRef<typeof RadixSwitch.Root> & { label: string }) {
+  return (
+    <RadixSwitch.Root className={`ui-switch ${className}`} aria-label={label} {...props}>
+      <RadixSwitch.Thumb className="ui-switch-thumb" />
+    </RadixSwitch.Root>
+  );
+}
+
+export function Popover({ trigger, children, label, side = 'bottom', ...props }: {
+  trigger: ReactElement;
+  children: ReactNode;
+  label: string;
+  side?: ComponentPropsWithoutRef<typeof RadixPopover.Content>['side'];
+} & ComponentPropsWithoutRef<typeof RadixPopover.Root>) {
+  return (
+    <RadixPopover.Root {...props}>
+      <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+      <RadixPopover.Portal>
+        <RadixPopover.Content aria-label={label} className="ui-popover" side={side} sideOffset={10} collisionPadding={10}>
+          {children}
+        </RadixPopover.Content>
+      </RadixPopover.Portal>
+    </RadixPopover.Root>
+  );
+}
+
+export function Tooltip({ children, label }: { children: ReactElement; label: string }) {
+  return (
+    <RadixTooltip.Provider delayDuration={350}>
+      <RadixTooltip.Root>
+        <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
+        <RadixTooltip.Portal>
+          <RadixTooltip.Content className="ui-tooltip" sideOffset={6}>{label}</RadixTooltip.Content>
+        </RadixTooltip.Portal>
+      </RadixTooltip.Root>
+    </RadixTooltip.Provider>
+  );
+}
+
+export function Dialog({ title, description, children, ...props }: {
+  title: string;
+  description: string;
+  children: ReactNode;
+} & ComponentPropsWithoutRef<typeof RadixDialog.Root>) {
+  return (
+    <RadixDialog.Root {...props}>
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay className="ui-dialog-overlay" />
+        <RadixDialog.Content className="ui-dialog">
+          <RadixDialog.Title>{title}</RadixDialog.Title>
+          <RadixDialog.Description>{description}</RadixDialog.Description>
+          {children}
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
+  );
+}
+
+export function Pill({ children, className = '', ...props }: ComponentPropsWithoutRef<'span'>) {
+  return <span className={`ui-pill ${className}`} {...props}>{children}</span>;
+}
+
+type Option = { value: string; label: string; content?: ReactNode };
+
+export function Tabs({ label, options, ...props }: { label: string; options: readonly Option[] } & ComponentPropsWithoutRef<typeof RadixTabs.Root>) {
+  return (
+    <RadixTabs.Root {...props}>
+      <RadixTabs.List aria-label={label} className="ui-segmented">
+        {options.map((option) => <RadixTabs.Trigger key={option.value} value={option.value}>{option.label}</RadixTabs.Trigger>)}
+      </RadixTabs.List>
+      {options.map((option) => <RadixTabs.Content key={option.value} value={option.value}>{option.content}</RadixTabs.Content>)}
+    </RadixTabs.Root>
+  );
+}
+
+export function Segmented({ label, options, value, onChange }: {
+  label: string;
+  options: readonly Option[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="ui-segmented" role="group" aria-label={label}>
+      {options.map((option) => (
+        <Button key={option.value} aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  );
+}

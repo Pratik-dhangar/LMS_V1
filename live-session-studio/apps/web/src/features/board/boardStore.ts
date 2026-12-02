@@ -232,12 +232,14 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       }),
 
     setViewport: (nextW, nextH) => {
-      const { viewport, camera } = get();
+      const { viewport, camera, role, lastTrainerView, learnerMovedAway } = get();
       if (nextW <= 0 || nextH <= 0) return;
       if (viewport.width === nextW && viewport.height === nextH) return;
 
       let nextCam: Camera;
-      if (viewport.width <= 0 || viewport.height <= 0) {
+      if (role === 'learner' && lastTrainerView && !learnerMovedAway) {
+        nextCam = fit(lastTrainerView, nextW, nextH);
+      } else if (viewport.width <= 0 || viewport.height <= 0) {
         nextCam = { scale: camera.scale, tx: nextW / 2, ty: nextH / 2 };
       } else {
         nextCam = {

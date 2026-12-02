@@ -19,7 +19,7 @@ class LSSRoom(Base):
     session_id: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
     trainer_id: Mapped[str] = mapped_column(String(100), nullable=False, default="1", index=True)
     learner_id: Mapped[str | None] = mapped_column(String(100), nullable=True, default="2", index=True)
-    join_code: Mapped[str] = mapped_column(String(20), nullable=False, default="000000")
+    join_code: Mapped[str] = mapped_column(String(20), nullable=False, default="000000", index=True)
     learner_display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     admission_state: Mapped[str] = mapped_column(String(20), nullable=False, default="waiting")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", index=True)

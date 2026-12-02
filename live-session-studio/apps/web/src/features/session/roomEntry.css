@@ -1,0 +1,50 @@
+.room-entry {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--studio-bg);
+  color: var(--studio-ink);
+}
+.room-entry-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px clamp(12px, 3vw, 40px);
+  background: var(--studio-surface);
+  border-bottom: 1px solid var(--studio-line);
+}
+.room-entry-brand, .room-entry-nav { display: flex; align-items: center; gap: 10px; }
+.room-entry-brand { font-weight: 750; color: var(--studio-brand); }
+.room-entry-brand svg { flex: none; }
+.room-entry-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--studio-muted); }
+.room-entry-nav a:hover, .room-entry-code a:hover, .room-entry-recovery a:hover { text-decoration: underline; }
+.room-entry-main {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 26px 16px;
+  background-image: radial-gradient(var(--studio-line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.room-entry-card {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 420px);
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow);
+}
+.room-entry-card h1 { font-weight: 750; font-size: clamp(24px, 5vw, 31px); line-height: 1.1; letter-spacing: -.025em; }
+.room-entry-card p { color: var(--studio-muted); }
+.room-entry-card label { font-weight: 600; margin-top: 6px; }
+.room-entry-card input { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--studio-line); border-radius: 10px; background: var(--studio-subtle); }
+.room-entry-card > .ui-button { margin-top: 10px; }
+.room-entry-actions, .room-entry-code { display: grid; gap: 8px; }
+.room-entry-code { padding: 12px; margin: 6px 0; border: 1px solid var(--studio-line); border-radius: 10px; background: var(--studio-subtle); }
+.room-entry-code strong { font-size: 22px; letter-spacing: .12em; color: var(--studio-brand); }
+.room-entry-code a { color: var(--studio-muted); overflow-wrap: anywhere; }
+.room-entry-card .room-entry-error { color: var(--studio-brand); }
+.room-entry-recovery { min-height: 100dvh; }

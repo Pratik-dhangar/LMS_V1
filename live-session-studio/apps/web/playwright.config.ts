@@ -23,6 +23,7 @@ const testDbUrl = process.env['TEST_DATABASE_URL'];
 
 export default defineConfig({
   testDir: './e2e',
+  snapshotPathTemplate: '{testDir}/snapshots/{testFilePath}/{arg}{ext}',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

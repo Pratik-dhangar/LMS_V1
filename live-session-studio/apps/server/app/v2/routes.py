@@ -13,12 +13,14 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.protocol.generated import MessageType, PeerState, Role
 from app.v2 import persistence
 from app.v2.auth import (
+    JOIN_CODE_ALPHABET,
+    JOIN_CODE_LENGTH,
     JOIN_CODE_TTL_SECONDS,
     WS_TICKET_TTL_SECONDS,
     check_join_rate_limit,
@@ -42,7 +44,7 @@ class CreateRoomRequest(BaseModel):
 
 class JoinRoomRequest(BaseModel):
     joinCode: str
-    displayName: str = "Learner"
+    displayName: str = Field(default="Learner", max_length=100)
 
 
 class RejoinRoomRequest(BaseModel):
@@ -93,16 +95,35 @@ async def create_room(req: CreateRoomRequest | None = None) -> dict[str, Any]:
     }
 
 
-@router.post("/rooms/{room_id}/join")
-async def join_room(room_id: str, req: JoinRoomRequest, request: Request) -> dict[str, Any]:
-    """Join an existing room using learnerJoinCode; issues 4-hour learnerToken with stable sub."""
+def _limit_join_attempts(request: Request, scope: str) -> None:
     client_ip = request.client.host if request.client else "unknown"
-    if not check_join_rate_limit(client_ip, room_id):
+    if not check_join_rate_limit(client_ip, scope):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many join attempts; please wait and try again",
         )
 
+
+@router.post("/rooms/join")
+async def join_room_by_code(req: JoinRoomRequest, request: Request) -> dict[str, Any]:
+    _limit_join_attempts(request, "join-by-code")
+    code = req.joinCode.strip().upper()
+    if len(code) != JOIN_CODE_LENGTH or any(char not in JOIN_CODE_ALPHABET for char in code):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid join code")
+    room_id = await persistence.resolve_join_code(code, JOIN_CODE_TTL_SECONDS)
+    if room_id is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired join code")
+    return {"roomId": room_id, **await _join_room(room_id, req)}
+
+
+@router.post("/rooms/{room_id}/join")
+async def join_room(room_id: str, req: JoinRoomRequest, request: Request) -> dict[str, Any]:
+    """Join an existing room using learnerJoinCode; issues 4-hour learnerToken with stable sub."""
+    _limit_join_attempts(request, room_id)
+    return await _join_room(room_id, req)
+
+
+async def _join_room(room_id: str, req: JoinRoomRequest) -> dict[str, Any]:
     room_state = await manager.get_or_load_room(room_id)
     if not room_state:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Room not found")
@@ -117,7 +138,8 @@ async def join_room(room_id: str, req: JoinRoomRequest, request: Request) -> dic
             detail="Learner already admitted; use /rejoin with existing learnerToken",
         )
 
-    if not secrets.compare_digest(req.joinCode.strip().upper(), room_state.join_code.upper()):
+    normalized_code = req.joinCode.strip().upper()
+    if not normalized_code.isascii() or not secrets.compare_digest(normalized_code, room_state.join_code.upper()):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid join code")
 
     learner_sub = room_state.learner_id or str(uuid.uuid4())

@@ -19,3 +19,9 @@ Revision `0005_v2_room_scoped_board_ids` changed both board primary keys to `(ro
 The real-server run also exposed two integration issues. A stale ticket response after a close and reconnect could open an extra socket. The transport now checks that a response belongs to the current connection attempt. The redaction filter now keeps Uvicorn’s structured access-log arguments and redacts sensitive values in them.
 
 Checks passed on local Postgres 15 with Chromium and FastAPI. Protocol Vitest passed 19 tests, web Vitest passed 35, pytest passed 64, and real-server Playwright passed 7. TypeScript typecheck and lint, Ruff for v2 and the server tests, and mypy for `app/v2` passed.
+
+## WP1 — Design system and app shell
+
+Added prototype-based light and dark tokens, system theme detection and persistent override, keyboard-accessible Radix primitives, and the shared toast. Rebuilt the entry routes, added copy link and join by code, and added the session recovery boundary and connection pill. Learner frame reports now account for the measured viewport during responsive layout changes.
+
+Checks passed for protocol Vitest (19), web Vitest (38), pytest (66), and real-server Playwright (13). The browser suite includes four screenshot comparisons and an end-to-end create, copy, join, and admit flow. Typecheck, lint, Ruff, and mypy passed. The Chromium screenshots were verified on Windows. Cross-platform screenshot parity remains to be verified in CI.
