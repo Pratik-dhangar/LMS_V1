@@ -1,11 +1,15 @@
 import React from 'react';
+import { X } from 'lucide-react';
+import './boardObjects.css';
 import type { StoreApi } from 'zustand/vanilla';
 import type { BoardObject, BucketObj, ImageObj, TextObj } from '@live-session-studio/protocol';
 import { deleteBucketWithRelease, sendObjectUpdate } from './boardActions';
 import type { BoardState, ViewportSize } from './boardStore';
-import { BUCKET_RIM_HEIGHT, computeBucketLayout, type BucketItemPlacement } from './bucketLayout';
+import { computeBucketLayout, type BucketItemPlacement } from './bucketLayout';
 import { LearnerFrameOverlay } from './LearnerFrameOverlay';
 import type { SendRelayFn } from './viewSync';
+
+const boardCopy = { bucketName: 'Bucket name', renameBucket: 'Double-click to rename', deleteBucket: 'Delete bucket', resizeBucket: 'Resize bucket', image: 'Board image' };
 
 export interface ObjectLayerProps {
   store: StoreApi<BoardState>;
@@ -49,124 +53,50 @@ const BucketCard: React.FC<BucketCardProps> = ({
     }
   };
 
+
   return (
     <div
       data-object-id={bucket.id}
       data-testid={`bucket-${bucket.id}`}
-      style={{
-        position: 'absolute',
-        left: `${bucket.x}px`,
-        top: `${bucket.y}px`,
-        width: `${bucket.w}px`,
-        height: `${bucket.h}px`,
-        zIndex: bucket.z,
-      }}
-      className={`select-none ${selected ? 'outline-2 outline-dashed outline-sky-400 outline-offset-2 rounded-b-xl' : ''}`}
+      className={`board-bucket ${selected ? 'board-selected' : ''}`}
+      data-trainer={isTrainer}
+      style={{ left: bucket.x, top: bucket.y, width: bucket.w, height: bucket.h, zIndex: bucket.z, '--bucket-color': bucket.color } as React.CSSProperties}
     >
-      {/* Curved handle above rim + tapered SVG body */}
-      <svg
-        viewBox="0 0 200 180"
-        preserveAspectRatio="none"
-        className="w-full h-full pointer-events-none overflow-visible"
-      >
-        <path
-          d="M 70 0 C 70 -18, 130 -18, 130 0"
-          fill="none"
-          stroke={bucket.color}
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-        {/* Tapered body: wider at top, rounded bottom corners */}
-        <path
-          d="M 4 28 L 196 28 L 180 166 Q 178 178 166 178 L 34 178 Q 22 178 20 166 Z"
-          fill={bucket.color}
-          fillOpacity="0.22"
-          stroke={bucket.color}
-          strokeWidth="3"
-        />
-        {/* Rim bar across the top */}
-        <rect
-          x="0"
-          y="0"
-          width="200"
-          height="30"
-          rx="6"
-          fill={bucket.color}
-        />
+      <div className="board-bucket-handle" />
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="board-bucket-body" aria-hidden>
+        <path d="M0 0H100L91 92Q90 100 82 100H18Q10 100 9 92Z" vectorEffect="non-scaling-stroke" />
       </svg>
-
-      {/* Sharp HTML rim bar: centred light-bg name label, count badge, delete button */}
-      <div
-        className="absolute inset-x-0 top-0 flex items-center justify-between px-2"
-        style={{ height: `${BUCKET_RIM_HEIGHT}px` }}
-      >
-        <div className="w-10" />
-        <div className="flex-1 flex justify-center min-w-0 px-1">
-          {editing && isTrainer ? (
-            <input
-              data-testid={`bucket-rename-input-${bucket.id}`}
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={commitRename}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitRename();
-                if (e.key === 'Escape') {
-                  setDraft(bucket.label);
-                  setEditing(false);
-                }
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              className="px-2 py-0.5 rounded bg-white text-slate-900 text-xs font-semibold text-center w-28 outline-none ring-2 ring-sky-400"
-            />
-          ) : (
-            <span
-              data-testid={`bucket-label-${bucket.id}`}
-              onDoubleClick={(e) => {
-                if (!isTrainer) return;
-                e.stopPropagation();
-                setEditing(true);
-              }}
-              className="px-2.5 py-0.5 rounded bg-white/95 text-slate-900 text-xs font-semibold shadow-sm truncate max-w-full"
-            >
-              {bucket.label}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          <span
-            data-testid={`bucket-count-${bucket.id}`}
-            className="px-1.5 py-0.5 rounded-full bg-slate-950/80 text-white text-[10px] font-bold min-w-[20px] text-center"
-          >
-            {itemCount}
+      <div className="board-bucket-rim">
+        {editing && isTrainer ? (
+          <input autoFocus maxLength={60} aria-label={boardCopy.bucketName} data-testid={`bucket-rename-input-${bucket.id}`}
+            value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={commitRename}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitRename();
+              if (event.key === 'Escape') {
+                setDraft(bucket.label);
+                setEditing(false);
+              }
+            }}
+            onPointerDown={(event) => event.stopPropagation()} className="board-bucket-label" />
+        ) : (
+          <span className="board-bucket-label" title={isTrainer ? boardCopy.renameBucket : undefined}
+            data-testid={`bucket-label-${bucket.id}`} onDoubleClick={(event) => {
+              if (!isTrainer) return;
+              event.stopPropagation();
+              setEditing(true);
+            }}>
+            {bucket.label}
           </span>
-          {isTrainer && (
-            <button
-              type="button"
-              data-testid={`bucket-delete-${bucket.id}`}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete(bucket);
-              }}
-              title="Delete bucket"
-              className="w-5 h-5 rounded-full bg-slate-950/70 hover:bg-rose-600 text-white text-[11px] leading-none flex items-center justify-center"
-            >
-              ×
-            </button>
-          )}
-        </div>
+        )}
+        <span data-testid={`bucket-count-${bucket.id}`} className="board-bucket-count">{itemCount}</span>
+        {isTrainer && <button type="button" aria-label={boardCopy.deleteBucket} title={boardCopy.deleteBucket}
+          data-testid={`bucket-delete-${bucket.id}`} className="board-bucket-delete"
+          onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onDelete(bucket); }}>
+          <X size={15} aria-hidden />
+        </button>}
       </div>
-
-      {/* Bottom resize handle (trainer only) */}
-      {isTrainer && (
-        <div
-          data-resize-handle={bucket.id}
-          data-testid={`resize-handle-${bucket.id}`}
-          title="Resize bucket"
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 w-10 h-3 rounded-full bg-white border border-slate-700 shadow cursor-ns-resize"
-        />
-      )}
+      {isTrainer && <div data-resize-handle={bucket.id} data-testid={`resize-handle-${bucket.id}`}
+        title={boardCopy.resizeBucket} className="board-bucket-resize" />}
     </div>
   );
 };
@@ -209,11 +139,11 @@ const TextCard: React.FC<TextCardProps> = ({ txt, selected, isTrainer, onSaveTex
         width: `${txt.w}px`,
         height: `${txt.h}px`,
         zIndex: txt.z,
-        color: txt.color ?? '#f8fafc',
+        color: txt.color ?? 'var(--studio-ink)',
         fontSize: `${txt.fontSize ?? 18}px`,
       }}
-      className={`rounded-lg border border-sky-500/50 bg-slate-900/85 p-3 shadow-md whitespace-pre-wrap leading-snug select-none ${
-        selected ? 'outline-2 outline-dashed outline-sky-400 outline-offset-2' : ''
+      className={`board-text whitespace-pre-wrap leading-snug select-none ${
+        selected ? 'board-selected' : ''
       }`}
     >
       {editing && isTrainer ? (
@@ -362,21 +292,17 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
                   height: `${effH}px`,
                   zIndex: derived ? obj.z + 100 : obj.z,
                 }}
-                className={`rounded-lg overflow-visible border border-slate-600/80 bg-slate-900 shadow-lg flex flex-col select-none ${
-                  isSelected ? 'outline-2 outline-dashed outline-sky-400 outline-offset-2' : ''
+                data-framed={'framed' in img && img.framed === true}
+                className={`board-item flex flex-col select-none ${
+                  isSelected ? 'board-selected' : ''
                 }`}
               >
                 <img
                   src={img.src}
-                  alt={img.title ?? 'Board image'}
-                  className="w-full h-full object-cover rounded-lg pointer-events-none select-none"
+                  alt={img.title ?? boardCopy.image}
+                  className="w-full h-full object-contain pointer-events-none select-none"
                   draggable={false}
                 />
-                {img.title && (
-                  <div className="absolute bottom-0 inset-x-0 bg-slate-950/75 px-2 py-0.5 text-[10px] text-slate-200 truncate rounded-b-lg pointer-events-none">
-                    {img.title}
-                  </div>
-                )}
                 {isTrainer && !derived && (
                   <div
                     data-resize-handle={img.id}
@@ -416,7 +342,7 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
                 zIndex: derived ? obj.z + 100 : obj.z,
               }}
               className={`rounded-lg border border-slate-500 bg-slate-800/90 flex items-center justify-center text-xs font-semibold text-slate-200 uppercase tracking-wider select-none ${
-                isSelected ? 'outline-2 outline-dashed outline-sky-400 outline-offset-2' : ''
+                isSelected ? 'board-selected' : ''
               }`}
             >
               {obj.kind}

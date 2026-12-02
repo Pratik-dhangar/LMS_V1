@@ -757,7 +757,7 @@ class RoomConnectionManager:
         peer = self.get_peer(room_id, role)
         if peer and not peer.closed:
             return PeerState.connected
-        return PeerState.waiting
+        return PeerState.disconnected
 
     async def send_to_peer(self, room_id: str, sender_role: str, message: dict[str, Any]) -> bool:
         peer = self.get_peer(room_id, sender_role)

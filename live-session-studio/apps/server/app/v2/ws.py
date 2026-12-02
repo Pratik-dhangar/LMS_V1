@@ -147,6 +147,8 @@ async def live_session_ws(
             make_envelope(MessageType.snapshot.value, room_state.to_snapshot_payload())
         )
         peer_state = manager.get_peer_state(room_id, participant_role)
+        if participant_role == "trainer" and peer_state == PeerState.connected and room_state.admission_state == "waiting":
+            peer_state = PeerState.waiting
         peer_role = Role.learner if participant_role == "trainer" else Role.trainer
         await conn.send_json(
             make_envelope(

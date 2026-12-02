@@ -70,6 +70,16 @@ def _assert_ws_closes_with(client: TestClient, url: str, expected_code: int) -> 
     assert exc_info.value.code == expected_code
 
 
+def test_trainer_sees_disconnected_when_learner_is_absent() -> None:
+    client = TestClient(app)
+    room_id, trainer_token, _ = _create_room(client)
+    with client.websocket_connect(_ws_url(client, room_id, trainer_token)) as ws:
+        assert ws.receive_json()['type'] == 'snapshot'
+        peer = ws.receive_json()
+        assert peer['type'] == 'peer'
+        assert peer['payload'] == {'role': 'learner', 'state': 'disconnected'}
+
+
 # ---------------- 1. TOKEN & AUTH HARDENING ----------------
 
 def test_token_missing_malformed_expired_wrong_room():

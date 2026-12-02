@@ -23,6 +23,7 @@ export const sessionStrings = {
   reload: 'Reload session',
   home: 'Back to home',
   actionError: 'The session action couldn’t be completed.',
+  backToTrainer: 'Back to trainer’s view',
   connection: {
     idle: 'Connecting',
     connecting: 'Connecting',

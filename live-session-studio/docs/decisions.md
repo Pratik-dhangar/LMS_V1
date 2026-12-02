@@ -10,3 +10,8 @@
 
 - The prototype contains the live workspace. The create and join routes use its light and dark palette, dotted board texture, header spacing, border radii, and buttons for their entry forms.
 - The join form has code and name fields. `POST /api/v2/rooms/join` resolves a single active, unexpired room by code, with an IP-based attempt limit across codes. In the event of a collision, an invite link identifies the room explicitly. Existing links keep the room-specific route and use the same admission logic.
+
+## WP2
+
+- The `clear` message handles whole-board and stroke scopes. Remove selected uses the existing soft-delete operation and releases items when the selection contains a bucket.
+- The brief references later numbering for the Content, Prompt, and Notes panels. This implementation follows the substantive packages listed in the brief. Shared widgets belong to WP5, uploads and the asset library to WP6, and saved notes to WP7.

@@ -15,6 +15,15 @@ def test_join_by_code_returns_room_and_preserves_admission() -> None:
         assert joined['roomId'] == room['roomId']
         assert joined['state'] == 'waiting'
         assert joined['learnerToken']
+        trainer_details = client.get(
+            f"/api/v2/rooms/{room['roomId']}", headers={'Authorization': f"Bearer {room['trainerToken']}"},
+        ).json()
+        learner_details = client.get(
+            f"/api/v2/rooms/{room['roomId']}", headers={'Authorization': f"Bearer {joined['learnerToken']}"},
+        ).json()
+        assert trainer_details['createdAt'] > 0
+        assert trainer_details['learnerName'] == 'Morgan'
+        assert learner_details['learnerName'] is None
         admitted = client.post(
             f"/api/v2/rooms/{room['roomId']}/admit",
             headers={'Authorization': f"Bearer {room['trainerToken']}"},

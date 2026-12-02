@@ -75,6 +75,7 @@ export interface BoardState {
   setSelection: (ids: string[]) => void;
   setDimmedStrokeIds: (ids: Set<string>) => void;
   setToastMessage: (msg: string | null) => void;
+  setEphemeral: (topic: string, data: Record<string, unknown>) => void;
   syncHistoryCounts: () => void;
 
   setViewport: (width: number, height: number) => void;
@@ -225,6 +226,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     setSelection: (selectedIds) => set({ selectedIds }),
     setDimmedStrokeIds: (dimmedStrokeIds) => set({ dimmedStrokeIds, dirty: true }),
     setToastMessage: (toastMessage) => set({ toastMessage }),
+    setEphemeral: (topic, data) => set((s) => ({ ephemeralState: { ...s.ephemeralState, [topic]: data } })),
     syncHistoryCounts: () =>
       set({
         undoCount: get().history.getUndoCount(),

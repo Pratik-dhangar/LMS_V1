@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from 'react';
+import { useStore } from 'zustand';
+import { ChevronDown, ChevronUp, GripVertical, Hourglass, LayoutGrid, Lock, PanelTop, Power, Unlock, UserRound, Video, VideoOff } from 'lucide-react';
+import type { BucketObj } from '@live-session-studio/protocol';
+import { Button, Dialog, IconButton, Pill } from '../../ui/primitives';
+import { ThemeButton } from '../../ui/ThemeProvider';
+import { BoardViewport } from '../board/BoardViewport';
+import { sendObjectAdd } from '../board/boardActions';
+import { BUCKET_DEFAULT_HEIGHT, BUCKET_DEFAULT_WIDTH, findFirstFreeBucketSpot } from '../board/bucketLayout';
+import { toView } from '../board/camera';
+import { getRoomInfo } from './api';
+import type { SessionRuntime } from './RoomPages';
+import { sessionStrings } from './sessionStrings';
+import { SnapCard } from './SnapCard';
+import { publish, useTrainerKeys, ZoomControls } from './TrainerBoardControls';
+import { TrainerDock } from './TrainerDock';
+import { TrainerPanels } from './TrainerPanels';
+import { trainerStrings as copy } from './trainerStrings';
+import type { TransportStatus } from './transport';
+import './sessionWorkspace.css';
+
+type Props = {
+  rt: SessionRuntime;
+  roomId: string;
+  token: string;
+  connectionStatus: TransportStatus;
+  peerState: string;
+  learnerWaiting: boolean;
+  onAdmit: () => Promise<void>;
+  onReject: () => Promise<void>;
+  onEnd: () => Promise<void>;
+};
+
+function SessionClock({ createdAt }: { createdAt: number }) {
+  const stamp = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const format = (value: number) => String(value).padStart(2, '0');
+    const update = () => {
+      const seconds = Math.max(0, Math.floor((Date.now() - createdAt) / 1000));
+      if (stamp.current) stamp.current.textContent = `${format(Math.floor(seconds / 60))}:${format(seconds % 60)}`;
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [createdAt]);
+  return <Pill><span className="session-live-dot" />{copy.live} · <span className="tabular-nums" ref={stamp} /></Pill>;
+}
+
+function TrainerVideo({ learnerName, live }: { learnerName: string; live: boolean }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [selfView, showSelfView] = useState(true);
+  return <SnapCard className={`trainer-video ${collapsed ? 'collapsed' : ''}`} testId="trainer-video-card">
+    <div className="trainer-video-header">
+      <GripVertical size={16} aria-hidden />
+      <span className="session-live-dot" data-live={live} />
+      <strong>{learnerName}</strong>
+      <IconButton label={selfView ? copy.hideSelfView : copy.selfView} variant="ghost" onClick={() => showSelfView(!selfView)}>
+        {selfView ? <VideoOff aria-hidden /> : <Video aria-hidden />}
+      </IconButton>
+      <IconButton label={collapsed ? copy.expandVideo : copy.collapseVideo} variant="ghost" onClick={() => setCollapsed(!collapsed)}>
+        {collapsed ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+      </IconButton>
+    </div>
+    {!collapsed && <>
+      <div className="session-video-tile" data-testid="learner-video-tile"><UserRound aria-hidden /><span>{learnerName}</span></div>
+      {selfView && <div className="session-video-tile local"><UserRound aria-hidden /><span>{copy.you}</span></div>}
+    </>}
+  </SnapCard>;
+}
+
+export function TrainerWorkspace({ rt, roomId, token, connectionStatus, peerState, learnerWaiting, onAdmit, onReject, onEnd }: Props) {
+  const [startedAt, setStartedAt] = useState(Date.now);
+  const [learnerName, setLearnerName] = useState<string>(copy.learner);
+  const [showFrame, setShowFrame] = useState(false);
+  const [endOpen, setEndOpen] = useState(false);
+  const bucketSeq = useRef(0);
+  const freeze = useStore(rt.boardStore, (state) => state.ephemeralState.freeze?.frozen === true);
+  const wait = useStore(rt.boardStore, (state) => state.ephemeralState.wait?.on === true);
+  useTrainerKeys(rt);
+
+  useEffect(() => {
+    if (connectionStatus !== 'open') return;
+    const controller = new AbortController();
+    void getRoomInfo(roomId, token, controller.signal).then((room) => {
+      if (controller.signal.aborted) return;
+      setStartedAt(room.createdAt);
+      setLearnerName(room.learnerName || copy.learner);
+    }).catch(() => { /* Board access comes from the WebSocket. */ });
+    return () => controller.abort();
+  }, [connectionStatus, peerState, roomId, token]);
+
+  const addBucket = (color: string) => {
+    const state = rt.boardStore.getState();
+    const view = toView(state.camera, state.viewport.width, state.viewport.height);
+    const buckets = state.objects.filter((object): object is BucketObj => object.kind === 'bucket');
+    const insetX = Math.min(view.w * 0.25, 190 / state.camera.scale);
+    const insetY = Math.min(view.h * 0.2, 60 / state.camera.scale);
+    const w = Math.max(BUCKET_DEFAULT_WIDTH, Math.ceil(224 / state.camera.scale));
+    const h = Math.max(BUCKET_DEFAULT_HEIGHT, Math.ceil(150 / state.camera.scale));
+    const spot = findFirstFreeBucketSpot({ ...view, cx: view.cx + insetX / 2, cy: view.cy + insetY / 2, w: view.w - insetX, h: view.h - insetY }, buckets, w, h);
+    const number = ++bucketSeq.current;
+    const bucket = sendObjectAdd(rt.boardStore, {
+      id: crypto.randomUUID(), kind: 'bucket', ...spot, w, h, color, label: `${copy.bucket} ${number}`,
+      z: state.objects.reduce((max, object) => Math.max(max, object.z), 0) + 1, rev: 1,
+    }, rt.send);
+    state.setSelection([bucket.id]);
+  };
+
+  return <>
+    <main className="trainer-device-notice"><LayoutGrid aria-hidden /><h1>{copy.trainerDevice}</h1><p>{copy.trainerDeviceDescription}</p></main>
+    <div className="session-workspace trainer-workspace">
+      <header className="session-bar">
+        <SessionClock createdAt={startedAt} />
+        <Pill role="status" data-testid="connection-status" data-state={connectionStatus}>{sessionStrings.connection[connectionStatus]}</Pill>
+        <div className="session-bar-actions">
+          <IconButton label={showFrame ? copy.hideFrame : copy.showFrame} aria-pressed={showFrame} onClick={() => setShowFrame(!showFrame)}><PanelTop aria-hidden /></IconButton>
+          <Button aria-pressed={freeze} onClick={() => publish(rt, 'freeze', { frozen: !freeze })}>
+            {freeze ? <Unlock aria-hidden /> : <Lock aria-hidden />}{freeze ? copy.unfreeze : copy.freeze}
+          </Button>
+          <Button aria-pressed={wait} onClick={() => publish(rt, 'wait', { on: !wait })}><Hourglass aria-hidden />{wait ? copy.endWait : copy.wait}</Button>
+          <Button className="session-end" data-testid="end-session-btn" onClick={() => setEndOpen(true)}><Power aria-hidden />{copy.end}</Button>
+          <ThemeButton />
+        </div>
+      </header>
+      <div className="session-stage">
+        <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
+          className="session-canvas" showLearnerOverlay={showFrame} showWorldGrid={false} />
+        <TrainerVideo learnerName={learnerName} live={peerState === 'connected' || peerState === 'admitted'} />
+        <TrainerPanels rt={rt} />
+        <TrainerDock rt={rt} addBucket={addBucket} />
+        <ZoomControls rt={rt} />
+      </div>
+      <Dialog open={learnerWaiting} title={copy.waiting} description={copy.admitDescription}>
+        <div className="session-dialog-actions" data-testid="admit-modal">
+          <Button data-testid="reject-btn" onClick={() => void onReject()}>{copy.reject}</Button>
+          <Button variant="primary" data-testid="admit-btn" onClick={() => void onAdmit()}>{copy.admit}</Button>
+        </div>
+      </Dialog>
+      <Dialog open={endOpen} onOpenChange={setEndOpen} title={copy.confirmEnd} description={copy.endDescription}>
+        <div className="session-dialog-actions">
+          <Button onClick={() => setEndOpen(false)}>{copy.cancel}</Button>
+          <Button variant="primary" data-testid="confirm-end-session-btn" onClick={() => void onEnd()}>{copy.end}</Button>
+        </div>
+      </Dialog>
+    </div>
+  </>;
+}

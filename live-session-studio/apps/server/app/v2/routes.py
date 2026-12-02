@@ -332,6 +332,8 @@ async def get_room(
         "roomId": room_state.room_id,
         "status": room_state.status,
         "admissionState": room_state.admission_state,
+        "createdAt": int(room_state.created_at_ts * 1000),
+        "learnerName": room_state.learner_display_name if claims["role"] == "trainer" else None,
         "view": room_state.view_rect,
         "toolAccess": room_state.tool_access,
         "rev": room_state.rev,

@@ -1,4 +1,4 @@
-import { forwardRef, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
+import { forwardRef, useRef, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixPopover from '@radix-ui/react-popover';
 import * as RadixSwitch from '@radix-ui/react-switch';
@@ -33,11 +33,20 @@ export function Popover({ trigger, children, label, side = 'bottom', ...props }:
   label: string;
   side?: ComponentPropsWithoutRef<typeof RadixPopover.Content>['side'];
 } & ComponentPropsWithoutRef<typeof RadixPopover.Root>) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closedWithEscape = useRef(false);
   return (
     <RadixPopover.Root {...props}>
-      <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+      <RadixPopover.Trigger ref={triggerRef} asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
-        <RadixPopover.Content aria-label={label} className="ui-popover" side={side} sideOffset={10} collisionPadding={10}>
+        <RadixPopover.Content aria-label={label} className="ui-popover" side={side} sideOffset={10} collisionPadding={10}
+          onEscapeKeyDown={() => { closedWithEscape.current = true; }}
+          onCloseAutoFocus={(event) => {
+            if (!closedWithEscape.current) return;
+            closedWithEscape.current = false;
+            event.preventDefault();
+            triggerRef.current?.focus();
+          }}>
           {children}
         </RadixPopover.Content>
       </RadixPopover.Portal>

@@ -14,6 +14,7 @@ export interface BoardViewportProps {
   viewSync?: ViewSyncController;
   send?: SendRelayFn;
   showLearnerOverlay?: boolean;
+  showWorldGrid?: boolean;
   learnerViewport?: ViewportSize;
 }
 
@@ -24,6 +25,7 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
   viewSync,
   send,
   showLearnerOverlay = false,
+  showWorldGrid = true,
   learnerViewport,
 }) => {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
@@ -54,7 +56,7 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
       style={{ touchAction: 'none' }}
       {...pointerHandlers}
     >
-      <StrokeCanvas store={store} objectLayerRef={objectLayerRef} />
+      <StrokeCanvas store={store} objectLayerRef={objectLayerRef} showWorldGrid={showWorldGrid} />
       <ObjectLayer
         store={store}
         layerRef={objectLayerRef}

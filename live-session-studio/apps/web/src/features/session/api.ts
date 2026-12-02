@@ -112,6 +112,13 @@ export async function createRoom(fetchImpl?: typeof fetch): Promise<CreateRoomRe
   return requestJson<CreateRoomResponse>('/api/v2/rooms', { method: 'POST' }, fetchImpl);
 }
 
+export function getRoomInfo(roomId: string, token: string, signal?: AbortSignal) {
+  return requestJson<{ createdAt: number; learnerName: string | null }>(
+    `/api/v2/rooms/${encodeURIComponent(roomId)}`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+  );
+}
+
 export async function joinRoom(
   roomId: string,
   joinCode: string,

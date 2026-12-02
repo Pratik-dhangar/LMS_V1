@@ -1,44 +1,16 @@
 import React from 'react';
 import type { StoreApi } from 'zustand/vanilla';
-import {
-  Eraser,
-  Eye,
-  Hand,
-  ImagePlus,
-  MousePointer2,
-  PackagePlus,
-  PenLine,
-  Redo2,
-  Type,
-  Undo2,
-} from 'lucide-react';
+import { Hand, MousePointer2, PenLine } from 'lucide-react';
 import type {
-  BucketObj,
-  ImageObj,
   ProtocolMessage,
   Role,
-  TextObj,
-  ToolAccess,
 } from '@live-session-studio/protocol';
 import { useSessionStore } from '../../store/sessionStore';
-import { Pill } from '../../ui/primitives';
+import { Button, Pill } from '../../ui/primitives';
 import { ThemeButton } from '../../ui/ThemeProvider';
 import { useToast } from '../../ui/Toast';
-import {
-  performRedo,
-  performUndo,
-  sendObjectAdd,
-  sendObjectUpdate,
-} from '../board/boardActions';
 import { createBoardStore, type BoardState, type BoardTool } from '../board/boardStore';
 import { BoardViewport } from '../board/BoardViewport';
-import {
-  BUCKET_COLORS,
-  BUCKET_DEFAULT_HEIGHT,
-  BUCKET_DEFAULT_WIDTH,
-  findFirstFreeBucketSpot,
-} from '../board/bucketLayout';
-import { toView } from '../board/camera';
 import type { RelayPayloadMap, RelayableMessageType } from '../board/loopbackRelay';
 import { ViewSyncController, type SendRelayFn } from '../board/viewSync';
 import {
@@ -51,6 +23,7 @@ import {
 } from './api';
 import { sessionStrings as copy } from './sessionStrings';
 import type { TransportStatus, TransportStatusEvent } from './transport';
+import { TrainerWorkspace } from './TrainerWorkspace';
 import { WsTransport } from './wsTransport';
 
 export interface SessionRuntime {
@@ -78,24 +51,13 @@ function useBoardSnapshot<T>(store: StoreApi<BoardState>, selector: (s: BoardSta
   return val;
 }
 
-const DEMO_SVG =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">' +
-      '<rect width="120" height="120" rx="16" fill="#1e293b"/>' +
-      '<circle cx="60" cy="60" r="32" fill="#38bdf8"/>' +
-      '</svg>',
-  );
-
 export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
   const showToast = useToast();
   const auth = React.useMemo(() => loadRoomAuth(roomId), [roomId]);
   const [ended, setEnded] = React.useState(false);
-  const [confirmEnd, setConfirmEnd] = React.useState(false);
   const [admitted, setAdmitted] = React.useState<boolean>(() => auth?.role === 'trainer');
   const [learnerWaitingModal, setLearnerWaitingModal] = React.useState(false);
   const [fatalReason, setFatalReason] = React.useState<string | null>(null);
-  const itemSeqRef = React.useRef(0);
 
   const { connectionStatus, peerState, setPeerState, setConnectionState, setSessionId, setRole } =
     useSessionStore();
@@ -108,6 +70,7 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
       role: auth.role,
       withDemoObjects: false,
     });
+    boardStore.getState().setPenColor('ink');
     const transport = new WsTransport({
       roomId,
       role: auth.role,
@@ -291,17 +254,16 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
     );
   }
 
+  if (auth.role === 'learner') return <LearnerBoard rt={rt} connectionStatus={connectionStatus} />;
+
   return (
-    <ActiveSessionBoard
+    <TrainerWorkspace
       roomId={roomId}
-      role={auth.role}
       token={auth.token}
       rt={rt}
       connectionStatus={connectionStatus}
       peerState={peerState}
-      learnerWaitingModal={learnerWaitingModal}
-      confirmEnd={confirmEnd}
-      setConfirmEnd={setConfirmEnd}
+      learnerWaiting={learnerWaitingModal}
       onAdmit={async () => {
         try {
           await admitLearner(roomId, auth.token);
@@ -318,7 +280,7 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
           showToast(err instanceof Error ? err.message : copy.actionError, true);
         }
       }}
-      onEndSession={async () => {
+      onEnd={async () => {
         try {
           await endRoom(roomId, auth.token);
           setEnded(true);
@@ -326,324 +288,35 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
           showToast(err instanceof Error ? err.message : copy.actionError, true);
         }
       }}
-      itemSeqRef={itemSeqRef}
     />
   );
 };
 
-interface ActiveSessionBoardProps {
-  roomId: string;
-  role: Role;
-  token: string;
-  rt: SessionRuntime;
-  connectionStatus: TransportStatus;
-  peerState: string;
-  learnerWaitingModal: boolean;
-  confirmEnd: boolean;
-  setConfirmEnd: (v: boolean) => void;
-  onAdmit: () => Promise<void>;
-  onReject: () => Promise<void>;
-  onEndSession: () => Promise<void>;
-  itemSeqRef: React.MutableRefObject<number>;
-}
 
-const ActiveSessionBoard: React.FC<ActiveSessionBoardProps> = ({
-  roomId,
-  role,
-  rt,
-  connectionStatus,
-  peerState,
-  learnerWaitingModal,
-  confirmEnd,
-  setConfirmEnd,
-  onAdmit,
-  onReject,
-  onEndSession,
-  itemSeqRef,
-}) => {
-  const tool = useBoardSnapshot(rt.boardStore, React.useCallback((s) => s.tool, []));
-  const toolAccess = useBoardSnapshot(rt.boardStore, React.useCallback((s) => s.toolAccess, []));
-  const undoCount = useBoardSnapshot(rt.boardStore, React.useCallback((s) => s.undoCount, []));
-  const redoCount = useBoardSnapshot(rt.boardStore, React.useCallback((s) => s.redoCount, []));
-  const selectedIds = useBoardSnapshot(rt.boardStore, React.useCallback((s) => s.selectedIds, []));
-  const learnerMovedAway = useBoardSnapshot(rt.boardStore, React.useCallback((s) => s.learnerMovedAway, []));
+const learnerTools = [
+  { id: 'select', label: 'Select', Icon: MousePointer2 },
+  { id: 'pen', label: 'Pen', Icon: PenLine },
+  { id: 'hand', label: 'Hand', Icon: Hand },
+] as const satisfies readonly { id: BoardTool; label: string; Icon: typeof Hand }[];
 
-  const isTrainer = role === 'trainer';
-
-  const toggleAccess = (key: keyof ToolAccess) => {
-    const cur = rt.boardStore.getState().toolAccess;
-    const next: ToolAccess = { ...cur, [key]: !cur[key] };
-    rt.boardStore.getState().setToolAccess(next);
-    rt.send('trainer', 'tool_access', next);
-  };
-
-  const addBucket = () => {
-    const s = rt.boardStore.getState();
-    const view = toView(s.camera, Math.max(1, s.viewport.width), Math.max(1, s.viewport.height));
-    const existing = s.objects.filter((o): o is BucketObj => o.kind === 'bucket');
-    const spot = findFirstFreeBucketSpot(view, existing, BUCKET_DEFAULT_WIDTH, BUCKET_DEFAULT_HEIGHT);
-    itemSeqRef.current += 1;
-    const maxZ = s.objects.reduce((m, o) => Math.max(m, o.z), 0);
-    const bucket: BucketObj = {
-      id: crypto.randomUUID(),
-      kind: 'bucket',
-      x: spot.x,
-      y: spot.y,
-      w: BUCKET_DEFAULT_WIDTH,
-      h: BUCKET_DEFAULT_HEIGHT,
-      z: maxZ + 1,
-      rev: 1,
-      label: `Bucket ${itemSeqRef.current}`,
-      color: BUCKET_COLORS[(itemSeqRef.current - 1) % BUCKET_COLORS.length] ?? BUCKET_COLORS[0],
-    };
-    sendObjectAdd(rt.boardStore, bucket, rt.send, true);
-  };
-
-  const addImage = () => {
-    const s = rt.boardStore.getState();
-    const view = toView(s.camera, Math.max(1, s.viewport.width), Math.max(1, s.viewport.height));
-    itemSeqRef.current += 1;
-    const maxZ = s.objects.reduce((m, o) => Math.max(m, o.z), 0);
-    const img: ImageObj = {
-      id: crypto.randomUUID(),
-      kind: 'image',
-      x: Math.round(view.cx - 100),
-      y: Math.round(view.cy - 100),
-      w: 96,
-      h: 96,
-      z: maxZ + 1,
-      rev: 1,
-      src: DEMO_SVG,
-      title: `Item ${itemSeqRef.current}`,
-    };
-    sendObjectAdd(rt.boardStore, img, rt.send, true);
-  };
-
-  const addText = () => {
-    const s = rt.boardStore.getState();
-    const view = toView(s.camera, Math.max(1, s.viewport.width), Math.max(1, s.viewport.height));
-    itemSeqRef.current += 1;
-    const maxZ = s.objects.reduce((m, o) => Math.max(m, o.z), 0);
-    const txt: TextObj = {
-      id: crypto.randomUUID(),
-      kind: 'text',
-      x: Math.round(view.cx - 80),
-      y: Math.round(view.cy - 40),
-      w: 180,
-      h: 72,
-      z: maxZ + 1,
-      rev: 1,
-      text: 'Note',
-      fontSize: 16,
-      color: '#f8fafc',
-    };
-    sendObjectAdd(rt.boardStore, txt, rt.send, true);
-  };
-
-  const handleBucketColor = (color: string) => {
-    const id = selectedIds[0];
-    if (!id) return;
-    const prev = rt.boardStore.getState().replica.getObject(id);
-    if (!prev || prev.kind !== 'bucket') return;
-    sendObjectUpdate(rt.boardStore, id, { color }, rt.send);
-  };
-
-  const tools: readonly { id: BoardTool; label: string; icon: React.ComponentType<{ className?: string }> }[] =
-    isTrainer
-      ? [
-          { id: 'select', label: 'Select', icon: MousePointer2 },
-          { id: 'pen', label: 'Pen', icon: PenLine },
-          { id: 'eraser', label: 'Eraser', icon: Eraser },
-          { id: 'hand', label: 'Hand', icon: Hand },
-        ]
-      : [
-          { id: 'select', label: 'Select', icon: MousePointer2 },
-          { id: 'pen', label: 'Pen', icon: PenLine },
-          { id: 'hand', label: 'Hand', icon: Hand },
-        ];
-
+function LearnerBoard({ rt, connectionStatus }: { rt: SessionRuntime; connectionStatus: TransportStatus }) {
+  const tool = useBoardSnapshot(rt.boardStore, React.useCallback((state) => state.tool, []));
+  const movedAway = useBoardSnapshot(rt.boardStore, React.useCallback((state) => state.learnerMovedAway, []));
   return (
     <div className="h-screen w-screen flex flex-col bg-neutral-950 text-neutral-100 overflow-hidden">
-      <header className="h-14 border-b border-neutral-800 bg-neutral-900 px-3 flex items-center justify-between gap-2 text-xs shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold">Live Session Studio</span>
-          <span className="font-mono text-neutral-400">{roomId}</span>
-          <span className="px-2 py-0.5 rounded bg-neutral-800 uppercase">{role}</span>
-          <Pill data-testid="connection-status" data-state={connectionStatus} role="status">
-            {copy.connection[connectionStatus]}
-          </Pill>
-          <ThemeButton />
-          <span data-testid="peer-state" className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
-            peer: {peerState}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {tools.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              data-testid={`tool-${id}`}
-              onClick={() => rt.boardStore.getState().setTool(id)}
-              className={`px-2 py-1 rounded flex items-center gap-1 border ${
-                tool === id
-                  ? 'bg-sky-600 border-sky-400 text-white'
-                  : 'bg-neutral-800 border-neutral-700 text-neutral-300'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {label}
-            </button>
-          ))}
-
-          {isTrainer && (
-            <>
-              <button
-                type="button"
-                data-testid="add-bucket"
-                onClick={addBucket}
-                className="px-2 py-1 rounded bg-neutral-800 border border-neutral-700 flex items-center gap-1"
-              >
-                <PackagePlus className="w-3.5 h-3.5" />
-                Bucket
-              </button>
-              <button
-                type="button"
-                data-testid="add-image"
-                onClick={addImage}
-                className="px-2 py-1 rounded bg-neutral-800 border border-neutral-700 flex items-center gap-1"
-              >
-                <ImagePlus className="w-3.5 h-3.5" />
-                Image
-              </button>
-              <button
-                type="button"
-                data-testid="add-text"
-                onClick={addText}
-                className="px-2 py-1 rounded bg-neutral-800 border border-neutral-700 flex items-center gap-1"
-              >
-                <Type className="w-3.5 h-3.5" />
-                Text
-              </button>
-              <button
-                type="button"
-                data-testid="undo-btn"
-                disabled={undoCount === 0}
-                onClick={() => performUndo(rt.boardStore, rt.send)}
-                className="px-2 py-1 rounded bg-neutral-800 border border-neutral-700 disabled:opacity-40"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                data-testid="redo-btn"
-                disabled={redoCount === 0}
-                onClick={() => performRedo(rt.boardStore, rt.send)}
-                className="px-2 py-1 rounded bg-neutral-800 border border-neutral-700 disabled:opacity-40"
-              >
-                <Redo2 className="w-3.5 h-3.5" />
-              </button>
-              <div className="flex items-center gap-1">
-                {BUCKET_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => handleBucketColor(c)}
-                    style={{ backgroundColor: c }}
-                    className="w-3.5 h-3.5 rounded-full border border-white/40"
-                  />
-                ))}
-              </div>
-              {(['select', 'drag', 'draw', 'view'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  data-testid={k === 'view' ? 'toggle-learner-view' : `toggle-learner-${k}`}
-                  onClick={() => toggleAccess(k)}
-                  className={`px-2 py-1 rounded border ${
-                    toolAccess[k]
-                      ? 'bg-emerald-700/80 border-emerald-500 text-white'
-                      : 'bg-neutral-800 border-neutral-700 text-neutral-300'
-                  }`}
-                >
-                  {k === 'view' && <Eye className="w-3 h-3 inline mr-1" />}
-                  {k}
-                </button>
-              ))}
-              {!confirmEnd ? (
-                <button
-                  type="button"
-                  data-testid="end-session-btn"
-                  onClick={() => setConfirmEnd(true)}
-                  className="px-2.5 py-1 rounded bg-rose-700 hover:bg-rose-600 text-white font-medium"
-                >
-                  End
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="confirm-end-session-btn"
-                  onClick={() => void onEndSession()}
-                  className="px-2.5 py-1 rounded bg-rose-600 text-white font-bold"
-                >
-                  Confirm End
-                </button>
-              )}
-            </>
-          )}
-
-          {!isTrainer && learnerMovedAway && (
-            <button
-              type="button"
-              data-testid="back-to-trainer-btn"
-              onClick={() => rt.viewSync.backToTrainerView()}
-              className="px-2.5 py-1 rounded bg-sky-600 text-white"
-            >
-              Back to trainer&apos;s view
-            </button>
-          )}
-        </div>
+      <header className="h-14 border-b border-neutral-800 bg-neutral-900 px-3 flex items-center gap-2 text-xs shrink-0">
+        <Pill data-testid="connection-status" data-state={connectionStatus} role="status">{copy.connection[connectionStatus]}</Pill>
+        <ThemeButton />
+        {learnerTools.map(({ id, label, Icon }) => (
+          <Button key={id} data-testid={`tool-${id}`} aria-pressed={tool === id} onClick={() => rt.boardStore.getState().setTool(id)}>
+            <Icon aria-hidden />{label}
+          </Button>
+        ))}
+        {movedAway && <Button data-testid="back-to-trainer-btn" onClick={() => rt.viewSync.backToTrainerView()}>{copy.backToTrainer}</Button>}
       </header>
-
       <div className="relative flex-1 overflow-hidden">
-        <BoardViewport
-          store={rt.boardStore}
-          viewSync={rt.viewSync}
-          send={rt.send}
-          testId="session-board"
-          className="w-full h-full"
-        />
-
-        {isTrainer && learnerWaitingModal && (
-          <div
-            data-testid="admit-modal"
-            className="absolute top-4 right-4 z-50 w-72 rounded-xl border border-neutral-700 bg-neutral-900 p-4 shadow-2xl space-y-3"
-          >
-            <h2 className="text-sm font-semibold">Learner Waiting</h2>
-            <p className="text-xs text-neutral-400">
-              A learner joined the waiting room. Admit or reject?
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                data-testid="admit-btn"
-                onClick={() => void onAdmit()}
-                className="flex-1 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white"
-              >
-                Admit
-              </button>
-              <button
-                type="button"
-                data-testid="reject-btn"
-                onClick={() => void onReject()}
-                className="flex-1 py-1.5 rounded bg-rose-700 hover:bg-rose-600 text-xs font-medium text-white"
-              >
-                Reject
-              </button>
-            </div>
-          </div>
-        )}
+        <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board" className="w-full h-full bg-studio-subtle" />
       </div>
     </div>
   );
-};
+}

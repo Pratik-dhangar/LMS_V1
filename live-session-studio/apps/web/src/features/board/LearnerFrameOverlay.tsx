@@ -9,6 +9,7 @@ export interface LearnerFrameOverlayProps {
 }
 
 export const LEARNER_LOW_SCALE_THRESHOLD = 0.35;
+const frameCopy = { learnerView: 'Learner view', lowZoom: 'Low zoom (< 0.35×)' };
 
 export const LearnerFrameOverlay: React.FC<LearnerFrameOverlayProps> = ({
   store,
@@ -17,19 +18,11 @@ export const LearnerFrameOverlay: React.FC<LearnerFrameOverlayProps> = ({
   const [learnerView, setLearnerView] = React.useState<ViewRect | null>(
     () => store.getState().learnerView,
   );
-  const [trainerScale, setTrainerScale] = React.useState<number>(
-    () => store.getState().camera.scale,
-  );
-
   React.useEffect(() => {
     setLearnerView(store.getState().learnerView);
-    setTrainerScale(store.getState().camera.scale);
     return store.subscribe((state, prev) => {
       if (state.learnerView !== prev.learnerView) {
         setLearnerView(state.learnerView);
-      }
-      if (state.camera.scale !== prev.camera.scale) {
-        setTrainerScale(state.camera.scale);
       }
     });
   }, [store]);
@@ -43,7 +36,6 @@ export const LearnerFrameOverlay: React.FC<LearnerFrameOverlayProps> = ({
     learnerViewport.height / Math.max(1e-6, learnerView.h),
   );
   const isLowScale = effectiveScale < LEARNER_LOW_SCALE_THRESHOLD;
-  const invScale = 1 / Math.max(0.1, trainerScale);
 
   return (
     <div
@@ -54,7 +46,7 @@ export const LearnerFrameOverlay: React.FC<LearnerFrameOverlayProps> = ({
         top: `${top}px`,
         width: `${learnerView.w}px`,
         height: `${learnerView.h}px`,
-        border: `${2 * invScale}px dashed rgba(56, 189, 248, 0.85)`,
+        border: 'calc(2px * var(--board-inverse-scale, 1)) dashed rgba(56, 189, 248, 0.85)',
         backgroundColor: 'rgba(56, 189, 248, 0.04)',
         pointerEvents: 'none',
         boxSizing: 'border-box',
@@ -65,22 +57,22 @@ export const LearnerFrameOverlay: React.FC<LearnerFrameOverlayProps> = ({
         style={{
           position: 'absolute',
           left: 0,
-          top: `${-24 * invScale}px`,
+          top: 'calc(-24px * var(--board-inverse-scale, 1))',
           transformOrigin: '0 100%',
-          transform: `scale(${invScale})`,
+          transform: 'scale(var(--board-inverse-scale, 1))',
           whiteSpace: 'nowrap',
         }}
         className="flex items-center gap-1.5"
       >
         <span className="px-1.5 py-0.5 rounded bg-sky-600/90 text-white text-[10px] font-medium shadow">
-          Learner View ({effectiveScale.toFixed(2)}x)
+          {frameCopy.learnerView} ({effectiveScale.toFixed(2)}×)
         </span>
         {isLowScale && (
           <span
             data-testid="learner-low-scale-warning"
             className="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[10px] font-semibold shadow"
           >
-            Low zoom (&lt; 0.35x)
+            {frameCopy.lowZoom}
           </span>
         )}
       </div>

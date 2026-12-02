@@ -6,14 +6,16 @@ import type { BoardState, BoardStroke } from './boardStore';
 export interface StrokeCanvasProps {
   store: StoreApi<BoardState>;
   objectLayerRef?: React.RefObject<HTMLDivElement | null>;
+  showWorldGrid?: boolean;
 }
 
-function drawStroke(ctx: CanvasRenderingContext2D, stroke: BoardStroke): void {
+function drawStroke(ctx: CanvasRenderingContext2D, stroke: BoardStroke, inkColor: string): void {
   const pts = stroke.pts;
   if (pts.length < 2) return;
 
-  ctx.strokeStyle = stroke.color;
-  ctx.fillStyle = stroke.color;
+  const color = stroke.color === 'ink' ? inkColor : stroke.color;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineWidth = stroke.width;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -93,7 +95,7 @@ function drawWorldGrid(
   }
 }
 
-export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRef }) => {
+export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRef, showWorldGrid = true }) => {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
 
   React.useEffect(() => {
@@ -104,6 +106,13 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
 
     let rafId = 0;
     let isDirty = true;
+    const getInkColor = () => getComputedStyle(canvas).getPropertyValue('--studio-ink').trim() || '#f3eee8';
+    let inkColor = getInkColor();
+    const themeObserver = new MutationObserver(() => {
+      inkColor = getInkColor();
+      isDirty = true;
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     let dpr = Math.max(1, window.devicePixelRatio || 1);
 
     const syncBackingSize = (width: number, height: number): void => {
@@ -136,6 +145,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
       const objEl = objectLayerRef?.current;
       if (objEl) {
         objEl.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+        objEl.style.setProperty('--board-inverse-scale', String(1 / scale));
       }
 
       performance.mark('board-draw-start');
@@ -153,7 +163,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
       const maxX = view.cx + view.w * 0.5;
       const maxY = view.cy + view.h * 0.5;
 
-      drawWorldGrid(ctx, minX, minY, maxX, maxY, scale);
+      if (showWorldGrid) drawWorldGrid(ctx, minX, minY, maxX, maxY, scale);
 
       const visibleStrokes = cullStrokes(state.strokes, view);
       for (let i = 0; i < visibleStrokes.length; i++) {
@@ -162,10 +172,10 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
         if (state.dimmedStrokeIds.has(s.id)) {
           ctx.save();
           ctx.globalAlpha = 0.25;
-          drawStroke(ctx, s);
+          drawStroke(ctx, s, inkColor);
           ctx.restore();
         } else {
-          drawStroke(ctx, s);
+          drawStroke(ctx, s, inkColor);
         }
       }
 
@@ -174,7 +184,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
         const visibleLive = cullStrokes(liveValues, view);
         for (let i = 0; i < visibleLive.length; i++) {
           const ls = visibleLive[i];
-          if (ls) drawStroke(ctx, ls);
+          if (ls) drawStroke(ctx, ls, inkColor);
         }
       }
 
@@ -211,8 +221,9 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
       cancelAnimationFrame(rafId);
       unsub();
       ro.disconnect();
+      themeObserver.disconnect();
     };
-  }, [store, objectLayerRef]);
+  }, [store, objectLayerRef, showWorldGrid]);
 
   return (
     <canvas

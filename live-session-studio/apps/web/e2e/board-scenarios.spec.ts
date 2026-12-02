@@ -170,7 +170,9 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       // ---------------- SCENARIO 1 ----------------
       console.log(`[SCENARIO 1 (${mode})] Trainer adds bucket "Fruits" + Apple & Banana; learner drags both into bucket`);
       await trainerPage.getByTestId('tool-select').click();
+      if (mode === 'server') await trainerPage.getByTestId('bucket-popover').click();
       await trainerPage.getByTestId('add-bucket').click();
+      if (mode === 'server') await trainerPage.keyboard.press('Escape');
       const bucketId = (await getTrainerObjects()).find((object) => object.kind === 'bucket')!.id;
       await expect(trainerPage.getByTestId(`bucket-${bucketId}`)).toBeVisible();
 
@@ -183,44 +185,47 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       await expect(learnerPage.getByTestId(`bucket-label-${bucketId}`)).toHaveText('Fruits');
 
       // Add Apple and Banana images
+      if (mode === 'server') await trainerPage.getByRole('button', { name: 'Content', exact: true }).click();
       await trainerPage.getByTestId('add-image').click();
       const appleId = (await getTrainerObjects()).find((object) => object.kind === 'image')!.id;
-      await trainerPage.evaluate((m) => {
-        const rt =
-          m === 'server'
-            ? {
-              store: window.__SESSION_RUNTIME__!.boardStore,
-              send: window.__SESSION_RUNTIME__!.send,
-            }
-            : {
-              store: window.__HARNESS_RUNTIME__!.trainerStore,
-              send: window.__HARNESS_RUNTIME__!.send,
-            };
-        const img = {
-          id: 'img_banana',
-          kind: 'image' as const,
-          x: 240,
-          y: -160,
-          w: 96,
-          h: 96,
-          z: 5,
-          rev: 1,
-          src:
-            'data:image/svg+xml;utf8,' +
-            encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#facc15"/></svg>'),
-          title: 'Banana',
-        };
-        rt.store.getState().optimisticAddObject(img);
-        rt.send('trainer', 'object_add', { obj: img });
-        rt.store.getState().history.push({ kind: 'object_add', obj: { ...img } });
-        rt.store.getState().syncHistoryCounts();
-      }, mode);
+      let bananaId = 'img_banana';
+      if (mode === 'server') {
+        await trainerPage.getByRole('button', { name: 'Banana', exact: true }).click();
+        bananaId = (await getTrainerObjects()).find((object) => object.kind === 'image' && object.title === 'Banana')!.id;
+      } else {
+        await trainerPage.evaluate(() => {
+          const { trainerStore: store, send } = window.__HARNESS_RUNTIME__!;
+          const img = {
+            id: 'img_banana',
+            kind: 'image' as const,
+            x: 240,
+            y: -160,
+            w: 96,
+            h: 96,
+            z: 5,
+            rev: 1,
+            src:
+              'data:image/svg+xml;utf8,' +
+              encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#facc15"/></svg>'),
+            title: 'Banana',
+          };
+          store.getState().optimisticAddObject(img);
+          send('trainer', 'object_add', { obj: img });
+          store.getState().history.push({ kind: 'object_add', obj: { ...img } });
+          store.getState().syncHistoryCounts();
+        });
+      }
       await expect(learnerPage.getByTestId(`object-${appleId}`)).toBeVisible();
-      await expect(learnerPage.getByTestId('object-img_banana')).toBeVisible();
+      await expect(learnerPage.getByTestId(`object-${bananaId}`)).toBeVisible();
 
       // Enable select and drag for learner (free-view stays OFF)
+      if (mode === 'server') {
+        await trainerPage.getByRole('button', { name: 'Close panel' }).click();
+        await trainerPage.getByTestId('learner-access-popover').click();
+      }
       await trainerPage.getByTestId('toggle-learner-select').click();
       await trainerPage.getByTestId('toggle-learner-drag').click();
+      if (mode === 'server') await trainerPage.keyboard.press('Escape');
       await learnerPage.getByTestId(learnerSelectTestId).click();
 
       const dragObjectToBucket = async (objTestId: string) => {
@@ -239,14 +244,14 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       };
 
       await dragObjectToBucket(`object-${appleId}`);
-      await dragObjectToBucket('object-img_banana');
+      await dragObjectToBucket(`object-${bananaId}`);
 
       await expect(trainerPage.getByTestId(`bucket-count-${bucketId}`)).toHaveText('2');
       await expect(learnerPage.getByTestId(`bucket-count-${bucketId}`)).toHaveText('2');
 
       const [tObjs1, lObjs1] = await Promise.all([getTrainerObjects(), getLearnerObjects()]);
-      expect(tObjs1.filter((o) => o.bucketId === bucketId).map((o) => o.id).sort()).toEqual([appleId, 'img_banana'].sort());
-      expect(lObjs1.filter((o) => o.bucketId === bucketId).map((o) => o.id).sort()).toEqual([appleId, 'img_banana'].sort());
+      expect(tObjs1.filter((o) => o.bucketId === bucketId).map((o) => o.id).sort()).toEqual([appleId, bananaId].sort());
+      expect(lObjs1.filter((o) => o.bucketId === bucketId).map((o) => o.id).sort()).toEqual([appleId, bananaId].sort());
       console.log(`[SCENARIO 1 (${mode})] PASS`);
 
       // ---------------- SCENARIO 2 ----------------
@@ -270,8 +275,8 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       // ---------------- SCENARIO 3 ----------------
       console.log(`[SCENARIO 3 (${mode})] Resizing bucket enlarges contained items; moving bucket moves them on both`);
       await trainerPage.getByTestId('tool-select').click();
-      const beforeItemBoxT = await trainerPage.getByTestId('object-img_banana').boundingBox();
-      const beforeItemBoxL = await learnerPage.getByTestId('object-img_banana').boundingBox();
+      const beforeItemBoxT = await trainerPage.getByTestId(`object-${bananaId}`).boundingBox();
+      const beforeItemBoxL = await learnerPage.getByTestId(`object-${bananaId}`).boundingBox();
 
       const handleBox = await trainerPage.getByTestId(`resize-handle-${bucketId}`).boundingBox();
       await trainerPage.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2);
@@ -280,16 +285,16 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       await trainerPage.mouse.up();
 
       await expect.poll(async () => {
-        const b = await trainerPage.getByTestId('object-img_banana').boundingBox();
+        const b = await trainerPage.getByTestId(`object-${bananaId}`).boundingBox();
         return b?.width ?? 0;
       }).toBeGreaterThan(beforeItemBoxT!.width);
       await expect.poll(async () => {
-        const b = await learnerPage.getByTestId('object-img_banana').boundingBox();
+        const b = await learnerPage.getByTestId(`object-${bananaId}`).boundingBox();
         return b?.width ?? 0;
       }).toBeGreaterThan(beforeItemBoxL!.width);
 
-      const afterResizeBoxT = await trainerPage.getByTestId('object-img_banana').boundingBox();
-      const afterResizeBoxL = await learnerPage.getByTestId('object-img_banana').boundingBox();
+      const afterResizeBoxT = await trainerPage.getByTestId(`object-${bananaId}`).boundingBox();
+      const afterResizeBoxL = await learnerPage.getByTestId(`object-${bananaId}`).boundingBox();
 
       const bucketBoxT = await trainerPage.getByTestId(`bucket-${bucketId}`).boundingBox();
       const moveStartX = bucketBoxT!.x + bucketBoxT!.width / 2;
@@ -300,11 +305,11 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       await trainerPage.mouse.up();
 
       await expect.poll(async () => {
-        const b = await trainerPage.getByTestId('object-img_banana').boundingBox();
+        const b = await trainerPage.getByTestId(`object-${bananaId}`).boundingBox();
         return b?.x ?? 0;
       }).toBeGreaterThan(afterResizeBoxT!.x + 50);
       await expect.poll(async () => {
-        const b = await learnerPage.getByTestId('object-img_banana').boundingBox();
+        const b = await learnerPage.getByTestId(`object-${bananaId}`).boundingBox();
         return b?.x ?? 0;
       }).toBeGreaterThan(afterResizeBoxL!.x + 20);
       console.log(`[SCENARIO 3 (${mode})] PASS`);

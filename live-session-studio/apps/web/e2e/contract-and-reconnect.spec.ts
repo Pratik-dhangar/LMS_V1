@@ -264,7 +264,9 @@ test.describe('Contract & Reconnect Tests (TRANSPORT=server)', () => {
     await expect.poll(readLearnerFrame).toEqual(originalFrame);
 
     // Add a bucket so we can verify board state survives reconnect & reload
+    await trainerPage.getByTestId('bucket-popover').click();
     await trainerPage.getByTestId('add-bucket').click();
+    await trainerPage.keyboard.press('Escape');
     const bucketId = await trainerPage.evaluate(
       () => window.__SESSION_RUNTIME__!.boardStore.getState().objects[0]!.id,
     );

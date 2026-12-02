@@ -25,3 +25,9 @@ Checks passed on local Postgres 15 with Chromium and FastAPI. Protocol Vitest pa
 Added prototype-based light and dark tokens, system theme detection and persistent override, keyboard-accessible Radix primitives, and the shared toast. Rebuilt the entry routes, added copy link and join by code, and added the session recovery boundary and connection pill. Learner frame reports now account for the measured viewport during responsive layout changes.
 
 Checks passed for protocol Vitest (19), web Vitest (38), pytest (66), and real-server Playwright (13). The browser suite includes four screenshot comparisons and an end-to-end create, copy, join, and admit flow. Typecheck, lint, Ruff, and mypy passed. The Chromium screenshots were verified on Windows. Cross-platform screenshot parity remains to be verified in CI.
+
+## WP2 — Trainer workspace
+
+Added the trainer top bar, session clock, floating dock and launcher panels, draggable video card, zoom and fit, learner frame toggle, keyboard shortcuts, and the prototype bucket styling. A real two-browser exercise adds Apple and Banana from the Content panel, renames a bucket, enables learner permissions, moves the objects, checks shared counts, and verifies erase, undo, redo, and late join. The server reports an absent peer as disconnected so the admit dialog opens only for a connected learner awaiting admission.
+
+Checks passed for protocol Vitest (19), web Vitest (38), pytest (67), and real-server Playwright (17). Browser layout coverage includes 1440×900, 1024×768, 768×1024, and 1366×768. Typecheck, lint, Ruff, and mypy passed. Video tiles are placeholders until WP4. Learner-side widget display and answer handling, uploads, and notes persistence follow in WP5–WP7.
