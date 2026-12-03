@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { MicOff, Settings, UserRound, VideoOff } from 'lucide-react';
-import { Button, IconButton, Popover } from '../../../ui/primitives';
+import { useEffect, useRef, useState } from 'react';
+import { Maximize2, MicOff, Minimize2, Settings, UserRound, VideoOff } from 'lucide-react';
+import { Button, Dialog, IconButton, Popover } from '../../../ui/primitives';
 import type { SessionMedia } from './usePeerConnection';
 import type { DeviceError, MediaDevices, MediaState } from './useMediaDevices';
 
@@ -44,11 +44,12 @@ export function MediaSettings({ devices }: { devices: MediaDevices }) {
   </Popover>;
 }
 
-export function VideoTile({ name, stream, status, local, testId }: {
+export function VideoTile({ name, stream, status, local, muted = local, testId }: {
   name: string;
   stream: MediaStream | null;
   status?: MediaState | null;
   local?: boolean;
+  muted?: boolean;
   testId: string;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -62,7 +63,7 @@ export function VideoTile({ name, stream, status, local, testId }: {
 
   return <div className={`session-video-tile ${local ? 'local' : ''}`} data-testid={testId}>
     <UserRound aria-hidden />
-    <video ref={video} data-camera={status?.camera !== false && Boolean(stream)} autoPlay playsInline muted={local} aria-label={name} />
+    <video ref={video} data-camera={status?.camera !== false && Boolean(stream)} autoPlay playsInline muted={muted} aria-label={name} />
     <span>{name}</span>
     {!stream && <small className="session-video-placeholder">{copy.loading}</small>}
     <div className="session-video-icons">
@@ -70,6 +71,19 @@ export function VideoTile({ name, stream, status, local, testId }: {
       {status?.camera === false && <VideoOff size={16} aria-label={copy.off} role="img" />}
     </div>
   </div>;
+}
+
+export function ExpandPeerVideo({ name, roleLabel, peer }: { name: string; roleLabel: string; peer: SessionMedia['peer'] }) {
+  const [open, setOpen] = useState(false);
+  const title = `${roleLabel} video`;
+  return <Dialog open={open} onOpenChange={setOpen} title={title} description="Expanded video"
+    contentClassName="session-video-dialog"
+    trigger={<IconButton label={`Expand ${title.toLowerCase()}`} className="session-video-expand"><Maximize2 aria-hidden /></IconButton>}>
+    <VideoTile name={name} stream={peer.remoteStream} status={peer.remoteState} muted testId="expanded-video-tile" />
+    <IconButton label="Return video to corner" className="session-video-return" onClick={() => setOpen(false)}>
+      <Minimize2 aria-hidden />
+    </IconButton>
+  </Dialog>;
 }
 
 export function MediaDiagnostics({ peer }: { peer: SessionMedia['peer'] }) {

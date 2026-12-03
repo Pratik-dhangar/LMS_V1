@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 import {
   Hand, Hourglass, Lock, LogOut, Maximize, Mic, MicOff, Minimize, Minus, MousePointer2, PenLine, RotateCw, UserRound, Video, VideoOff,
 } from 'lucide-react';
-import { Button, Dialog, IconButton, Pill } from '../../ui/primitives';
+import { Button, Dialog, IconButton, Pill, Popover } from '../../ui/primitives';
 import { ThemeButton } from '../../ui/ThemeProvider';
 import { useToast } from '../../ui/Toast';
 import { BoardViewport } from '../board/BoardViewport';
 import type { SessionRuntime } from './RoomPages';
-import { MediaDiagnostics, MediaSettings, VideoTile } from './media/MediaControls';
+import { ExpandPeerVideo, MediaDiagnostics, MediaSettings, VideoTile } from './media/MediaControls';
 import type { SessionMedia } from './media/usePeerConnection';
 import { sessionStrings } from './sessionStrings';
 import { SnapCard } from './SnapCard';
@@ -25,7 +25,7 @@ const copy = {
   landscape: 'Turn your phone sideways to see the board.',
   trainer: 'Trainer',
   minimizeVideo: 'Minimize trainer video',
-  expandVideo: 'Expand trainer video',
+  restoreVideo: 'Show trainer video',
   enableMic: 'Turn on microphone',
   disableMic: 'Mute microphone',
   enableCamera: 'Turn on camera',
@@ -42,6 +42,7 @@ const copy = {
   hand: 'Pan and zoom',
   select: 'Select items',
   pen: 'Draw',
+  penColor: 'Choose pen color',
 } as const;
 
 export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
@@ -58,6 +59,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   const waiting = useStore(rt.boardStore, (state) => state.ephemeralState.wait?.on === true);
   const blocked = frozen || waiting;
   const [minimized, setMinimized] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [leave, setLeave] = useState(false);
   const { mic, camera } = media.devices.enabled;
   const [fullscreen, setFullscreen] = useState(false);
@@ -69,7 +71,12 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
     if ((tool === 'pen' && !access.draw) || (tool === 'hand' && !access.view)) rt.boardStore.getState().setTool('select');
   }, [rt, access, tool]);
 
-  useEffect(() => { if (blocked) setLeave(false); }, [blocked]);
+  useEffect(() => {
+    if (blocked) {
+      setLeave(false);
+      setPaletteOpen(false);
+    }
+  }, [blocked]);
   useEffect(() => { if (!frozen) freezePrompted.current = false; }, [frozen]);
 
   useEffect(() => {
@@ -94,6 +101,13 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
     void toggleFullscreen();
   };
 
+  const selectPenColor = (value: string) => {
+    const board = rt.boardStore.getState();
+    board.setPenColor(value);
+    board.setTool('pen');
+    setPaletteOpen(false);
+  };
+
   return <>
     <main className="learner-rotate" data-testid="rotate-screen"><RotateCw aria-hidden /><h1>{copy.rotate}</h1><p>{copy.landscape}</p></main>
     <div className="session-workspace learner-workspace">
@@ -108,11 +122,14 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
           className="session-canvas" showWorldGrid={false} />
         <SnapCard className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
           {minimized && (
-            <IconButton label={copy.expandVideo} onClick={() => setMinimized(false)}><UserRound aria-hidden /></IconButton>
+            <IconButton label={copy.restoreVideo} onClick={() => setMinimized(false)}><UserRound aria-hidden /></IconButton>
           )}
           <div className="learner-video-content" hidden={minimized}>
             <VideoTile name={copy.trainer} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="trainer-video-tile" />
-            <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Minus aria-hidden /></IconButton>
+            <div className="learner-video-actions">
+              {!blocked && <ExpandPeerVideo name={copy.trainer} roleLabel={copy.trainer} peer={media.peer} />}
+              <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Minus aria-hidden /></IconButton>
+            </div>
           </div>
         </SnapCard>
         {access.view && movedAway && <Button className="learner-return" data-testid="back-to-trainer-btn"
@@ -125,10 +142,17 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
           {access.draw && <div className="learner-palette" data-testid="learner-palette">
             <IconButton label={copy.pen} aria-pressed={tool === 'pen'} data-testid="tool-pen"
               onClick={() => rt.boardStore.getState().setTool('pen')}><PenLine aria-hidden /></IconButton>
-            <Swatches colours={penColours} labels={trainerStrings.colours} value={color} onChange={(value) => {
-              rt.boardStore.getState().setPenColor(value);
-              rt.boardStore.getState().setTool('pen');
-            }} />
+            <div className="learner-colors-inline">
+              <Swatches colours={penColours} labels={trainerStrings.colours} value={color} onChange={selectPenColor} />
+            </div>
+            <div className="learner-colors-drawer">
+              <Popover label={copy.penColor} side="right" open={paletteOpen} onOpenChange={setPaletteOpen} trigger={
+                <IconButton label={copy.penColor} className="session-swatch"
+                  style={{ '--swatch': color === 'ink' ? 'var(--studio-ink)' : color } as CSSProperties} />
+              }>
+                <Swatches colours={penColours} labels={trainerStrings.colours} value={color} onChange={selectPenColor} />
+              </Popover>
+            </div>
           </div>}
         </div>}
         <div className="learner-control-wrap"><div className="learner-controls" role="group" aria-label={copy.controls}>

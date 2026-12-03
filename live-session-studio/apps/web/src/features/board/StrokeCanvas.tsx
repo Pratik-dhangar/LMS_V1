@@ -163,20 +163,36 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
       const maxX = view.cx + view.w * 0.5;
       const maxY = view.cy + view.h * 0.5;
 
-      if (showWorldGrid) drawWorldGrid(ctx, minX, minY, maxX, maxY, scale);
-
       const visibleStrokes = cullStrokes(state.strokes, view);
       for (let i = 0; i < visibleStrokes.length; i++) {
         const s = visibleStrokes[i];
-        if (!s) continue;
-        if (state.dimmedStrokeIds.has(s.id)) {
-          ctx.save();
-          ctx.globalAlpha = 0.25;
-          drawStroke(ctx, s, inkColor);
-          ctx.restore();
-        } else {
-          drawStroke(ctx, s, inkColor);
+        if (s) drawStroke(ctx, s, inkColor);
+      }
+
+      const path = state.eraserPath;
+      const eraserRadius = state.eraserSizePx / (2 * scale);
+      if (path.length >= 2) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = ctx.strokeStyle = '#000';
+        ctx.lineWidth = eraserRadius * 2;
+        ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.arc(path[0]!, path[1]!, eraserRadius, 0, Math.PI * 2);
+        ctx.fill();
+        if (path.length > 2) {
+          ctx.beginPath();
+          ctx.moveTo(path[0]!, path[1]!);
+          for (let i = 2; i < path.length; i += 2) ctx.lineTo(path[i]!, path[i + 1]!);
+          ctx.stroke();
         }
+        ctx.restore();
+      }
+      if (showWorldGrid) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-over';
+        drawWorldGrid(ctx, minX, minY, maxX, maxY, scale);
+        ctx.restore();
       }
 
       const liveValues = Object.values(state.liveStrokes);
@@ -186,6 +202,13 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
           const ls = visibleLive[i];
           if (ls) drawStroke(ctx, ls, inkColor);
         }
+      }
+      if (path.length >= 2) {
+        ctx.strokeStyle = inkColor;
+        ctx.lineWidth = 1 / scale;
+        ctx.beginPath();
+        ctx.arc(path[path.length - 2]!, path[path.length - 1]!, eraserRadius, 0, Math.PI * 2);
+        ctx.stroke();
       }
 
       performance.mark('board-draw-end');

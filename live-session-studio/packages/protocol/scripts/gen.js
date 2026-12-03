@@ -186,6 +186,19 @@ export interface StrokeCommitPayload {
   width: number;
 }
 
+export interface StrokeFragment {
+  id: string;
+  sourceId: string;
+  pts: number[];
+}
+
+export interface StrokeEditPayload {
+  removeIds: string[];
+  restoreIds?: string[];
+  fragments?: StrokeFragment[];
+  strokes?: Stroke[];
+}
+
 export interface ObjectAddPayload {
   obj: BoardObject;
 }
@@ -257,6 +270,7 @@ export type MessageType =
   | 'stroke_begin'
   | 'stroke_points'
   | 'stroke_commit'
+  | 'stroke_edit'
   | 'object_add'
   | 'object_update'
   | 'object_delete'
@@ -283,6 +297,7 @@ export interface Envelope<T = Record<string, unknown>> {
 export type StrokeBeginMessage = Envelope<StrokeBeginPayload> & { type: 'stroke_begin' };
 export type StrokePointsMessage = Envelope<StrokePointsPayload> & { type: 'stroke_points' };
 export type StrokeCommitMessage = Envelope<StrokeCommitPayload> & { type: 'stroke_commit' };
+export type StrokeEditMessage = Envelope<StrokeEditPayload> & { type: 'stroke_edit' };
 export type ObjectAddMessage = Envelope<ObjectAddPayload> & { type: 'object_add' };
 export type ObjectUpdateMessage = Envelope<ObjectUpdatePayload> & { type: 'object_update' };
 export type ObjectDeleteMessage = Envelope<ObjectDeletePayload> & { type: 'object_delete' };
@@ -300,6 +315,7 @@ export type ProtocolMessage =
   | StrokeBeginMessage
   | StrokePointsMessage
   | StrokeCommitMessage
+  | StrokeEditMessage
   | ObjectAddMessage
   | ObjectUpdateMessage
   | ObjectDeleteMessage

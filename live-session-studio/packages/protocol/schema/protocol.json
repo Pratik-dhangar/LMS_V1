@@ -589,6 +589,27 @@
       ],
       "additionalProperties": false
     },
+    "StrokeFragment": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "sourceId": { "type": "string", "minLength": 1 },
+        "pts": { "type": "array", "items": { "type": "number" }, "minItems": 2 }
+      },
+      "required": ["id", "sourceId", "pts"],
+      "additionalProperties": false
+    },
+    "StrokeEditPayload": {
+      "type": "object",
+      "properties": {
+        "removeIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 2000 },
+        "restoreIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 2000 },
+        "fragments": { "type": "array", "items": { "$ref": "#/definitions/StrokeFragment" }, "maxItems": 2000 },
+        "strokes": { "type": "array", "items": { "$ref": "#/definitions/Stroke" }, "maxItems": 4000 }
+      },
+      "required": ["removeIds"],
+      "additionalProperties": false
+    },
     "ObjectAddPayload": {
       "type": "object",
       "properties": {
@@ -854,6 +875,7 @@
         "stroke_begin",
         "stroke_points",
         "stroke_commit",
+        "stroke_edit",
         "object_add",
         "object_update",
         "object_delete",

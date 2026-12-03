@@ -81,6 +81,7 @@ def test_every_allowed_topic_relays_to_peer():
         "music": {"action": "play", "track": "lofi", "volume": 0.5},
         "calculator": {"isOpen": True, "display": "0", "allowed": True},
         "sticker": {"type": "stars", "count": 5},
+        "sticker_pop": {"id": "st2"},
         "reaction": {"type": "clap"},
         "prompt_meter": {"value": 80},
         "reinforcement": {"value": 90, "visible": True},

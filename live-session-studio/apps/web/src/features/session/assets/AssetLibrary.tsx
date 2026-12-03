@@ -27,25 +27,12 @@ function place(rt: SessionRuntime, object: NewBoardObject, width: number, height
   sendObjectAdd(rt.boardStore, next, rt.send);
 }
 
-async function inspectImage(src: string, mime: string) {
+async function measureImage(src: string) {
   const image = new Image();
-  image.crossOrigin = 'anonymous';
   image.src = src;
   await image.decode();
-  let framed = true;
-  if (mime === 'image/png' || mime === 'image/webp') {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.min(128, image.naturalWidth);
-    canvas.height = Math.min(128, image.naturalHeight);
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      framed = !pixels.some((value, index) => index % 4 === 3 && value < 255);
-    }
-  }
   const scale = Math.min(360 / image.naturalWidth, 280 / image.naturalHeight);
-  return { framed, width: Math.max(32, image.naturalWidth * scale), height: Math.max(32, image.naturalHeight * scale) };
+  return { width: Math.max(32, image.naturalWidth * scale), height: Math.max(32, image.naturalHeight * scale) };
 }
 
 function AssetCard({ asset, onPlace, rt }: { asset: Asset; onPlace: (point?: Point) => void; rt: SessionRuntime }) {
@@ -132,8 +119,8 @@ export function AssetLibrary({ rt }: { rt: SessionRuntime }) {
     const src = assetUrl(asset.url);
     if (asset.kind === 'image') {
       const position = point ?? boardCenter(rt);
-      const measured = await inspectImage(src, asset.mime).catch(() => ({ framed: true, width: 260, height: 200 }));
-      place(rt, { kind: 'image', src, title: asset.filename, framed: measured.framed }, measured.width, measured.height, position);
+      const measured = await measureImage(src).catch(() => ({ width: 260, height: 200 }));
+      place(rt, { kind: 'image', src, title: asset.filename, framed: false }, measured.width, measured.height, position);
     } else if (asset.kind === 'pdf') place(rt, { kind: 'pdf', src, page: 1, currentPage: 1 }, 320, 420, point);
     else place(rt, { kind: 'video', src }, 400, 236, point);
   };

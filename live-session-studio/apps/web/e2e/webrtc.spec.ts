@@ -32,6 +32,23 @@ test('streams both cameras, announces mute, and reconnects media after a server-
     await Promise.all([trainerRemote, learnerRemote].map((video) => expect.poll(() => videoWidth(video), { timeout: 10000 }).toBeGreaterThan(0)));
     await expect(learnerPage.getByRole('complementary', { name: 'WebRTC diagnostics' })).toContainText('connected');
     await expect(learnerPage.locator('video')).toHaveCount(1);
+    for (const [page, role, corner] of [
+      [trainerPage, 'learner', trainerRemote],
+      [learnerPage, 'trainer', learnerRemote],
+    ] as const) {
+      const cornerBox = (await corner.boundingBox())!;
+      const expand = page.getByRole('button', { name: `Expand ${role} video` });
+      await expand.click();
+      const video = page.getByTestId('expanded-video-tile').locator('video');
+      await expect.poll(() => videoWidth(video)).toBeGreaterThan(0);
+      expect((await video.boundingBox())!.width).toBeGreaterThan(cornerBox.width * 2);
+      expect(await video.evaluate((element: HTMLVideoElement) => element.muted)).toBe(true);
+      await expect(page.locator('.ui-dialog-overlay')).toBeVisible();
+      await page.getByRole('button', { name: 'Return video to corner' }).click();
+      await expect(video).toHaveCount(0);
+      await expect(expand).toBeFocused();
+      expect((await corner.boundingBox())!.width).toBe(cornerBox.width);
+    }
     await learnerPage.getByRole('button', { name: 'Mute microphone' }).click();
     await expect(trainerPage.getByTestId('learner-video-tile').getByRole('img', { name: 'Microphone muted' })).toBeVisible({ timeout: 2000 });
 

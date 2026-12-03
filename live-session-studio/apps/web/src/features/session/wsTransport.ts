@@ -14,6 +14,7 @@ const httpTerminalReasons: Partial<Record<number, string>> = {
 };
 const ACKABLE_TYPES = new Set([
   'stroke_commit',
+  'stroke_edit',
   'object_add',
   'object_update',
   'object_delete',

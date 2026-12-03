@@ -1,5 +1,5 @@
 import type { StoreApi } from 'zustand/vanilla';
-import type { BoardObject, BucketObj, Stroke } from '@live-session-studio/protocol';
+import type { BoardObject, BucketObj, Stroke, StrokeFragment } from '@live-session-studio/protocol';
 import type { BoardState } from './boardStore';
 import { computeReleasedPositions } from './bucketLayout';
 import type { SendRelayFn } from './viewSync';
@@ -102,6 +102,19 @@ export function sendClearBoard(
   s.syncHistoryCounts();
 }
 
+export function sendStrokeEdit(store: StoreApi<BoardState>, cuts: ReadonlyMap<string, number[][]>, send: SendRelayFn) {
+  const state = store.getState();
+  if (state.role !== 'trainer' || !cuts.size) return;
+  const removeIds = Array.from(cuts.keys());
+  const fragments: StrokeFragment[] = [];
+  for (const [sourceId, parts] of cuts) {
+    for (const pts of parts) fragments.push({ sourceId, pts, id: crypto.randomUUID() });
+  }
+  send('trainer', 'stroke_edit', { removeIds, fragments });
+  state.history.push({ kind: 'eraser', removedIds: removeIds, fragmentIds: fragments.map(({ id }) => id) });
+  state.syncHistoryCounts();
+}
+
 export function performUndo(store: StoreApi<BoardState>, send: SendRelayFn): boolean {
   const s = store.getState();
   if (s.role !== 'trainer') return false;
@@ -150,11 +163,7 @@ export function performUndo(store: StoreApi<BoardState>, send: SendRelayFn): boo
       entry.expectedRev = current.rev + 1;
     }
   } else if (entry.kind === 'eraser') {
-    const ids = entry.strokes.map((st) => st.id);
-    if (ids.length > 0) {
-      s.optimisticRestore(ids);
-      send('trainer', 'restore', { ids });
-    }
+    send('trainer', 'stroke_edit', { removeIds: entry.fragmentIds, restoreIds: entry.removedIds });
   } else if (entry.kind === 'clear') {
     const ids: string[] = [];
     if (entry.scope === 'strokes' || entry.scope === 'all') {
@@ -217,11 +226,7 @@ export function performRedo(store: StoreApi<BoardState>, send: SendRelayFn): boo
       entry.expectedRev = current.rev + 1;
     }
   } else if (entry.kind === 'eraser') {
-    const ids = entry.strokes.map((st) => st.id);
-    if (ids.length > 0) {
-      s.optimisticDeleteMany(ids);
-      send('trainer', 'object_delete', { ids });
-    }
+    send('trainer', 'stroke_edit', { removeIds: entry.removedIds, restoreIds: entry.fragmentIds });
   } else if (entry.kind === 'clear') {
     s.optimisticClear(entry.scope);
     send('trainer', 'clear', { scope: entry.scope });

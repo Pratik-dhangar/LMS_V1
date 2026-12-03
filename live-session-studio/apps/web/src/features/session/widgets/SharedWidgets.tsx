@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
-import { Circle, Lightbulb, PartyPopper, Pause, Play, RotateCcw, Smile, Star, Timer, X } from 'lucide-react';
+import { Circle, Lightbulb, Pause, Play, RotateCcw, Smile, Star, Timer, X } from 'lucide-react';
 import { Button, IconButton, Toggle } from '../../../ui/primitives';
 import { useToast } from '../../../ui/Toast';
 import type { SessionRuntime } from '../RoomPages';
@@ -10,16 +10,22 @@ import { playStickerPop, useBoardMusic } from './boardAudio';
 import { praise, widgetCopy as copy } from './widgetsStrings';
 import './widgets.css';
 
-const stickerIcons = { bubbles: Circle, smileys: Smile, balloons: PartyPopper, stars: Star };
-const stickerColors = { bubbles: '#38bdf8', smileys: '#f59e0b', balloons: '#ef4444', stars: '#eab308' };
-type Sticker = { id: string; kind: keyof typeof stickerIcons; left: number; delay: number };
+export function Balloon() {
+  return <span className="widget-balloon" aria-hidden="true" />;
+}
+
+const stickerIcons = { bubbles: Circle, smileys: Smile, balloons: Balloon, stars: Star };
+const stickerColors = { bubbles: '#38bdf8', smileys: '#f59e0b', stars: '#eab308' };
+const balloonColors = ['#ef4444', '#a855f7', '#0284c7', '#e77814', '#1ca663'];
+type Sticker = { id: string; kind: keyof typeof stickerIcons; left: number; delay: number; color: string };
 
 export function SharedWidgets({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
   return <>
     <Stopwatch rt={rt} trainer={trainer} />
     <Calculator rt={rt} trainer={trainer} />
     <Meters rt={rt} />
-    {trainer ? <StickerNotice rt={rt} /> : <><LearnerMusic rt={rt} /><Stickers rt={rt} /><PraiseBanner rt={rt} /></>}
+    <Stickers rt={rt} trainer={trainer} />
+    {!trainer && <><LearnerMusic rt={rt} /><PraiseBanner rt={rt} /></>}
   </>;
 }
 
@@ -118,31 +124,40 @@ function LearnerMusic({ rt }: { rt: SessionRuntime }) {
   </div>;
 }
 
-function StickerNotice({ rt }: { rt: SessionRuntime }) {
+function Stickers({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
   const toast = useToast();
-  useEffect(() => rt.transport.onMessage((msg) => {
-    if (msg.type === 'ephemeral' && msg.payload.topic === 'sticker_pop') toast(copy.popped);
-  }), [rt, toast]);
-  return null;
-}
-
-function Stickers({ rt }: { rt: SessionRuntime }) {
   const incoming = useStore(rt.boardStore, (s) => s.ephemeralState.sticker);
   const [stickers, setStickers] = useState<Sticker[]>([]);
+  const remove = (id: string) => setStickers((previous) => previous.filter((sticker) => sticker.id !== id));
+
+  useEffect(() => rt.transport.onMessage((msg) => {
+    if (msg.type !== 'ephemeral' || msg.payload.topic !== 'sticker_pop') return;
+    const { id } = msg.payload.data;
+    if (typeof id !== 'string') return;
+    remove(id);
+    if (trainer) toast(copy.popped);
+  }), [rt, toast, trainer]);
+
   useEffect(() => {
     if (typeof incoming?.type !== 'string' || !Object.hasOwn(stickerIcons, incoming.type)) return;
     const kind = incoming.type as Sticker['kind'];
-    const count = typeof incoming.count === 'number' ? Math.max(1, Math.min(12, incoming.count)) : 1;
-    const batch = Array.from({ length: count }, (_, index) => ({ id: crypto.randomUUID(), kind,
-      left: 10 + Math.random() * 75, delay: index * 0.15 }));
+    const count = typeof incoming.count === 'number' ? Math.max(1, Math.min(12, Math.floor(incoming.count))) : 1;
+    const waveId = typeof incoming.waveId === 'string' ? incoming.waveId : crypto.randomUUID();
+    const phase = waveId.charCodeAt(0) || 0;
+    const batch = Array.from({ length: count }, (_, index) => {
+      const step = Math.floor(index / 2);
+      const column = (phase + (index % 2 ? count - 1 - step : step)) % count;
+      const color = kind === 'balloons' ? balloonColors[(index + phase) % balloonColors.length]! : stickerColors[kind];
+      return { id: `${waveId}:${index}`, kind, left: 12 + 76 * ((column + .5) / count), delay: index * .36, color };
+    });
     setStickers((previous) => [...previous.slice(-24), ...batch]);
   }, [incoming]);
-  const remove = (id: string) => setStickers((previous) => previous.filter((sticker) => sticker.id !== id));
-  return <>{stickers.map(({ id, kind, left, delay }) => {
+  return <div className="widget-sticker-field">{stickers.map(({ id, kind, left, delay, color }) => {
     const Icon = stickerIcons[kind];
-    return <IconButton label={copy.pop} className="widget-sticker" key={id} style={{ color: stickerColors[kind], left: `${left}%`, animationDelay: `${delay}s` }}
+    return <IconButton label={kind === 'balloons' ? copy.popBalloon : copy.pop} className="widget-sticker"
+      key={id} data-sticker-id={id} style={{ color, left: `${left}%`, animationDelay: `${delay}s` }}
       onAnimationEnd={() => remove(id)} onClick={() => { remove(id); playStickerPop(); publish(rt, 'sticker_pop', { id }); }}><Icon aria-hidden /></IconButton>;
-  })}</>;
+  })}</div>;
 }
 
 function PraiseBanner({ rt }: { rt: SessionRuntime }) {

@@ -67,16 +67,19 @@ export function Tooltip({ children, label }: { children: ReactElement; label: st
   );
 }
 
-export function Dialog({ title, description, children, ...props }: {
+export function Dialog({ title, description, children, trigger, contentClassName = '', ...props }: {
   title: string;
   description: string;
   children: ReactNode;
+  trigger?: ReactElement;
+  contentClassName?: string;
 } & ComponentPropsWithoutRef<typeof RadixDialog.Root>) {
   return (
     <RadixDialog.Root {...props}>
+      {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="ui-dialog-overlay" />
-        <RadixDialog.Content className="ui-dialog">
+        <RadixDialog.Content className={`ui-dialog ${contentClassName}`}>
           <RadixDialog.Title>{title}</RadixDialog.Title>
           <RadixDialog.Description>{description}</RadixDialog.Description>
           {children}

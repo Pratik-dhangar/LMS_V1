@@ -1,168 +1,102 @@
 import type { BoardStroke } from './replica';
 
-const ERASER_SCREEN_RADIUS_PX = 12;
+type Interval = readonly [number, number];
+type Sweep = { x: number; y: number; endX: number; endY: number; ux: number; uy: number; length: number };
 
-function distSqPointToSegment(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
-  const abx = bx - ax;
-  const aby = by - ay;
-  const lenSq = abx * abx + aby * aby;
-  if (lenSq === 0) {
-    const dx = px - ax;
-    const dy = py - ay;
-    return dx * dx + dy * dy;
-  }
-  let t = ((px - ax) * abx + (py - ay) * aby) / lenSq;
-  if (t < 0) t = 0;
-  else if (t > 1) t = 1;
-  const cx = ax + t * abx;
-  const cy = ay + t * aby;
-  const dx = px - cx;
-  const dy = py - cy;
-  return dx * dx + dy * dy;
+function withinRange(value: number, step: number, min: number, max: number): Interval | null {
+  if (step === 0) return value >= min && value <= max ? [0, 1] : null;
+  const a = (min - value) / step;
+  const b = (max - value) / step;
+  return [Math.min(a, b), Math.max(a, b)];
 }
 
-function segmentsWithinRadius(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  cx: number,
-  cy: number,
-  dx: number,
-  dy: number,
-  radiusSq: number,
-): boolean {
-  // Check endpoints against opposite segment + intersection
-  if (
-    distSqPointToSegment(ax, ay, cx, cy, dx, dy) <= radiusSq ||
-    distSqPointToSegment(bx, by, cx, cy, dx, dy) <= radiusSq ||
-    distSqPointToSegment(cx, cy, ax, ay, bx, by) <= radiusSq ||
-    distSqPointToSegment(dx, dy, ax, ay, bx, by) <= radiusSq
-  ) {
-    return true;
-  }
-
-  // Exact segment-segment intersection check
-  const d1x = bx - ax;
-  const d1y = by - ay;
-  const d2x = dx - cx;
-  const d2y = dy - cy;
-  const denom = d1x * d2y - d1y * d2x;
-  if (Math.abs(denom) > 1e-9) {
-    const t = ((cx - ax) * d2y - (cy - ay) * d2x) / denom;
-    const u = ((cx - ax) * d1y - (cy - ay) * d1x) / denom;
-    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
-      return true;
-    }
-  }
-  return false;
+function circleInterval(x: number, y: number, dx: number, dy: number, radius: number): Interval | null {
+  const lengthSq = dx * dx + dy * dy;
+  const center = -(x * dx + y * dy) / lengthSq;
+  const spare = radius ** 2 - (x + center * dx) ** 2 - (y + center * dy) ** 2;
+  if (spare <= 0) return null;
+  const half = Math.sqrt(spare / lengthSq);
+  return [center - half, center + half];
 }
 
-/**
- * Interpolates a polyline path so consecutive samples are at most `maxStep` world units apart.
- */
-export function interpolatePath(pathPts: readonly number[], maxStep: number): number[] {
-  if (pathPts.length < 4 || maxStep <= 0) return [...pathPts];
-  const out: number[] = [pathPts[0] ?? 0, pathPts[1] ?? 0];
-  for (let i = 2; i < pathPts.length; i += 2) {
-    const ax = out[out.length - 2] ?? 0;
-    const ay = out[out.length - 1] ?? 0;
-    const bx = pathPts[i] ?? ax;
-    const by = pathPts[i + 1] ?? ay;
-    const dist = Math.hypot(bx - ax, by - ay);
-    if (dist > maxStep) {
-      const steps = Math.ceil(dist / maxStep);
-      for (let s = 1; s < steps; s++) {
-        const t = s / steps;
-        out.push(ax + (bx - ax) * t, ay + (by - ay) * t);
-      }
-    }
-    out.push(bx, by);
-  }
-  return out;
-}
+function removedRanges(
+  ax: number, ay: number, bx: number, by: number, sweeps: readonly Sweep[], radius: number,
+): Interval[] {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const ranges: Interval[] = [];
+  const add = (interval: Interval | null) => {
+    if (!interval) return;
+    const from = Math.max(0, interval[0]);
+    const to = Math.min(1, interval[1]);
+    if (from < to) ranges.push([from, to]);
+  };
+  for (const sweep of sweeps) {
+    if (Math.max(ax, bx) < Math.min(sweep.x, sweep.endX) - radius
+      || Math.min(ax, bx) > Math.max(sweep.x, sweep.endX) + radius
+      || Math.max(ay, by) < Math.min(sweep.y, sweep.endY) - radius
+      || Math.min(ay, by) > Math.max(sweep.y, sweep.endY) + radius) continue;
 
-/**
- * Hit-tests a pointer eraser path in world units against strokes:
- * 1. Interpolates pointer path so samples are at most (radius / 2) apart
- * 2. Bounding-box pre-filter expanded by radius
- * 3. Segment-distance test with radius = 12 / scale + stroke.width / 2
- */
-export function hitTestStrokes(
-  rawPathPts: readonly number[],
-  strokes: readonly BoardStroke[],
-  scale: number,
-): Set<string> {
-  const hit = new Set<string>();
-  if (rawPathPts.length < 2 || strokes.length === 0) return hit;
-
-  const safeScale = Math.max(0.01, scale);
-  const eraserWorldBase = ERASER_SCREEN_RADIUS_PX / safeScale;
-  const pathPts = interpolatePath(rawPathPts, Math.max(0.5, eraserWorldBase / 2));
-
-  let pMinX = Infinity;
-  let pMinY = Infinity;
-  let pMaxX = -Infinity;
-  let pMaxY = -Infinity;
-  for (let i = 0; i < pathPts.length; i += 2) {
-    const px = pathPts[i] ?? 0;
-    const py = pathPts[i + 1] ?? 0;
-    if (px < pMinX) pMinX = px;
-    if (py < pMinY) pMinY = py;
-    if (px > pMaxX) pMaxX = px;
-    if (py > pMaxY) pMaxY = py;
-  }
-
-  const pathSegments = Math.max(1, Math.floor(pathPts.length / 2) - 1);
-
-  for (const stroke of strokes) {
-    const radius = eraserWorldBase + stroke.width / 2;
-    const b = stroke.bounds;
-    if (
-      pMaxX < b.minX - radius ||
-      pMinX > b.maxX + radius ||
-      pMaxY < b.minY - radius ||
-      pMinY > b.maxY + radius
-    ) {
+    const x = ax - sweep.x;
+    const y = ay - sweep.y;
+    if (dx === 0 && dy === 0) {
+      const along = Math.max(0, Math.min(sweep.length, x * sweep.ux + y * sweep.uy));
+      if ((x - along * sweep.ux) ** 2 + (y - along * sweep.uy) ** 2 <= radius ** 2) return [[0, 1]];
       continue;
     }
+    add(circleInterval(x, y, dx, dy, radius));
+    if (sweep.length === 0) continue;
+    add(circleInterval(ax - sweep.endX, ay - sweep.endY, dx, dy, radius));
+    const along = withinRange(x * sweep.ux + y * sweep.uy, dx * sweep.ux + dy * sweep.uy, 0, sweep.length);
+    const across = withinRange(y * sweep.ux - x * sweep.uy, dy * sweep.ux - dx * sweep.uy, -radius, radius);
+    if (along && across) add([Math.max(along[0], across[0]), Math.min(along[1], across[1])]);
+  }
+  return ranges.sort(([a], [b]) => a - b);
+}
 
-    const pts = stroke.pts;
-    if (pts.length < 2) continue;
-    const radiusSq = radius * radius;
-    let matched = false;
-    const strokeSegments = Math.max(1, Math.floor(pts.length / 2) - 1);
-
-    for (let pi = 0; pi < pathSegments && !matched; pi++) {
-      const ax = pathPts[pi * 2] ?? 0;
-      const ay = pathPts[pi * 2 + 1] ?? 0;
-      const bx = pathPts.length >= (pi + 2) * 2 ? (pathPts[(pi + 1) * 2] ?? ax) : ax;
-      const by = pathPts.length >= (pi + 2) * 2 ? (pathPts[(pi + 1) * 2 + 1] ?? ay) : ay;
-
-      for (let si = 0; si < strokeSegments; si++) {
-        const cx = pts[si * 2] ?? 0;
-        const cy = pts[si * 2 + 1] ?? 0;
-        const dx = pts.length >= (si + 2) * 2 ? (pts[(si + 1) * 2] ?? cx) : cx;
-        const dy = pts.length >= (si + 2) * 2 ? (pts[(si + 1) * 2 + 1] ?? cy) : cy;
-
-        if (segmentsWithinRadius(ax, ay, bx, by, cx, cy, dx, dy, radiusSq)) {
-          matched = true;
-          break;
-        }
-      }
-    }
-
-    if (matched) {
-      hit.add(stroke.id);
-    }
+/** Clips the centerline against the swept eraser, leaving room for the pen's round caps. */
+export function clipStrokes(path: readonly number[], strokes: readonly BoardStroke[], radius: number) {
+  const result = new Map<string, number[][]>();
+  if (path.length < 2) return result;
+  const sweeps: Sweep[] = [];
+  for (let index = 0; index < Math.max(2, path.length - 2); index += 2) {
+    const x = path[index]!;
+    const y = path[index + 1]!;
+    const endX = path[index + 2] ?? x;
+    const endY = path[index + 3] ?? y;
+    const length = Math.hypot(endX - x, endY - y);
+    sweeps.push({ x, y, endX, endY, length, ux: length ? (endX - x) / length : 0, uy: length ? (endY - y) / length : 0 });
   }
 
-  return hit;
+  for (const stroke of strokes) {
+    const { pts } = stroke;
+    if (pts.length < 2) continue;
+    const survivors: number[][] = [];
+    let current: number[] | undefined;
+    let intersected = false;
+    for (let index = 0; index < Math.max(2, pts.length - 2); index += 2) {
+      const ax = pts[index]!;
+      const ay = pts[index + 1]!;
+      const bx = pts[index + 2] ?? ax;
+      const by = pts[index + 3] ?? ay;
+      const append = (start: number, end: number) => {
+        if (!current) {
+          current = [ax + (bx - ax) * start, ay + (by - ay) * start];
+          survivors.push(current);
+        }
+        current.push(ax + (bx - ax) * end, ay + (by - ay) * end);
+      };
+      const ranges = removedRanges(ax, ay, bx, by, sweeps, radius + stroke.width / 2);
+      let cursor = 0;
+      for (const [from, to] of ranges) {
+        intersected = true;
+        if (from > cursor) append(cursor, from);
+        current = undefined;
+        cursor = Math.max(cursor, to);
+      }
+      if (cursor < 1) append(cursor, 1);
+    }
+    if (intersected) result.set(stroke.id, survivors);
+  }
+  return result;
 }

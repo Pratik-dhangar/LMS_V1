@@ -7,6 +7,7 @@ import {
   sendObjectAdd,
   sendObjectDelete,
   sendObjectUpdate,
+  sendStrokeEdit,
 } from './boardActions';
 import { createBoardStore } from './boardStore';
 import {
@@ -16,11 +17,12 @@ import {
   computeBucketLayout,
   computeReleasedPositions,
   findContainingBucket,
+  findCollectionBucket,
   findFirstFreeBucketSpot,
   rectsOverlap,
 } from './bucketLayout';
 import { computeStrokeBounds } from './camera';
-import { hitTestStrokes } from './eraser';
+import { clipStrokes } from './eraser';
 import { FakeAuthority, LoopbackRelay } from './loopbackRelay';
 import { BoardReplica, type BoardStroke } from './replica';
 
@@ -77,6 +79,9 @@ describe('Bucket layout, containment, and overlap prevention', () => {
     expect(findContainingBucket(200, 200, [b1, b2])?.id).toBe('b2');
     expect(findContainingBucket(110, 110, [b1, b2])?.id).toBe('b1');
     expect(findContainingBucket(50, 50, [b1, b2])).toBeNull();
+    expect(findCollectionBucket({ x: 104, y: 140 }, { x: 30, y: 120, w: 80, h: 40 }, [b1])?.id).toBe('b1');
+    expect(findCollectionBucket({ x: 60, y: 140 }, { x: 40, y: 120, w: 80, h: 40 }, [b1])?.id).toBe('b1');
+    expect(findCollectionBucket({ x: 60, y: 140 }, { x: 20, y: 120, w: 80, h: 40 }, [b1])).toBeNull();
 
     const released = computeReleasedPositions(b1, [makeImg('i1'), makeImg('i2')]);
     expect(released[0]!.x).toBeGreaterThan(b1.x + b1.w);
@@ -109,22 +114,23 @@ describe('Vector eraser hit-testing', () => {
     const thick = makeStroke('thick', [0, 100, 100, 100], 30);
 
     // At scale=1, radius for thin = 12 + 1 = 13. Distance 15 is a near miss.
-    expect(hitTestStrokes([50, 15, 60, 15], [thin], 1).has('thin')).toBe(false);
+    expect(clipStrokes([50, 15, 60, 15], [thin], 12).has('thin')).toBe(false);
     // Distance 12 is a hit.
-    expect(hitTestStrokes([50, 12, 60, 12], [thin], 1).has('thin')).toBe(true);
+    expect(clipStrokes([50, 12, 60, 12], [thin], 12).has('thin')).toBe(true);
 
     // Thick stroke (width=30 -> half=15, total radius=27): distance 25 hits!
-    expect(hitTestStrokes([50, 125, 60, 125], [thick], 1).has('thick')).toBe(true);
+    expect(clipStrokes([50, 125, 60, 125], [thick], 12).has('thick')).toBe(true);
 
     // Zoomed out to scale=0.25 -> 12/0.25 + 1 = 49 world units! Distance 40 now hits thin.
-    expect(hitTestStrokes([50, 40, 60, 40], [thin], 0.25).has('thin')).toBe(true);
+    expect(clipStrokes([50, 40, 60, 40], [thin], 12 / 0.25).has('thin')).toBe(true);
   });
 
-  it('interpolates fast pointer sweeps (500 px apart) so strokes between samples are erased', () => {
-    const midStroke = makeStroke('mid', [250, -20, 250, 20], 2);
-    // Two pointer samples 500 px apart across the stroke at x=250
-    const hits = hitTestStrokes([0, 0, 500, 0], [midStroke], 1);
-    expect(hits.has('mid')).toBe(true);
+  it('cuts both ends of a fast swipe, retains untouched ink, and removes a covered dot', () => {
+    const line = makeStroke('line', [250, -26, 250, 26], 2);
+    const dot = makeStroke('dot', [50, 0, 50, 0], 2);
+    const parts = clipStrokes([0, 0, 500, 0], [line, dot], 12);
+    expect(parts.get('line')).toEqual([[250, -26, 250, -13], [250, 13, 250, 26]]);
+    expect(parts.get('dot')).toEqual([]);
   });
 });
 
@@ -221,17 +227,21 @@ describe('Replica, FakeAuthority, and Undo/Redo', () => {
 
     // 5. Eraser + undo
     const stroke: Stroke = { id: 's1', pts: [0, 0, 50, 50], color: '#000', width: 2, author: 'trainer' };
+    learnerStore.getState().beginLiveStroke(stroke.id, stroke.color, stroke.width, 'trainer', stroke.pts);
     trainerStore.getState().commitLiveStroke('s1', stroke.pts, stroke.color, stroke.width, 'trainer');
     send('trainer', 'stroke_commit', { id: 's1', pts: stroke.pts, color: stroke.color, width: stroke.width });
-    trainerStore.getState().optimisticDelete('s1');
-    send('trainer', 'object_delete', { id: 's1' });
-    trainerStore.getState().history.push({ kind: 'eraser', strokes: [stroke] });
-    expect(learnerStore.getState().strokes.length).toBe(0);
+    expect(learnerStore.getState().liveStrokes).toEqual({});
+    sendStrokeEdit(trainerStore, new Map([['s1', [[0, 0, 10, 10], [40, 40, 50, 50]]]]), send);
+    expect(learnerStore.getState().strokes.length).toBe(2);
     performUndo(trainerStore, send);
     expect(learnerStore.getState().strokes.length).toBe(1);
 
     // 6. Clear + undo
+    trainerStore.getState().beginLiveStroke('trainer-preview', stroke.color, stroke.width, 'learner', stroke.pts);
+    learnerStore.getState().beginLiveStroke('learner-preview', stroke.color, stroke.width, 'learner', stroke.pts);
     sendClearBoard(trainerStore, 'all', send);
+    expect(trainerStore.getState().liveStrokes).toEqual({});
+    expect(learnerStore.getState().liveStrokes).toEqual({});
     expect(learnerStore.getState().objects.length).toBe(0);
     expect(learnerStore.getState().strokes.length).toBe(0);
     performUndo(trainerStore, send);

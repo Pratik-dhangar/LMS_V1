@@ -1,16 +1,16 @@
 import React from 'react';
 import type { StoreApi } from 'zustand/vanilla';
-import type { BucketObj, Stroke } from '@live-session-studio/protocol';
-import { sendObjectUpdate } from './boardActions';
+import type { BucketObj } from '@live-session-studio/protocol';
+import { sendObjectUpdate, sendStrokeEdit } from './boardActions';
 import type { BoardState } from './boardStore';
 import {
   clampBucketMove,
   clampBucketResize,
   computeBucketLayout,
-  findContainingBucket,
+  findCollectionBucket,
 } from './bucketLayout';
 import { screenToWorld } from './camera';
-import { hitTestStrokes } from './eraser';
+import { clipStrokes } from './eraser';
 import type { SendRelayFn, ViewSyncController } from './viewSync';
 
 export const STROKE_BATCH_MS = 50;
@@ -123,8 +123,6 @@ export function usePointerRouter(
 
   // Eraser state
   const isErasingRef = React.useRef(false);
-  const eraserPathRef = React.useRef<number[]>([]);
-  const eraserHitsRef = React.useRef<Set<string>>(new Set());
 
   // Object drag / resize state
   const activeDragRef = React.useRef<{
@@ -135,6 +133,7 @@ export function usePointerRouter(
     origX: number;
     origY: number;
     origBucketId: string | null;
+    currentBucketId: string | null;
     w: number;
     h: number;
     startWorldX: number;
@@ -168,8 +167,8 @@ export function usePointerRouter(
     const id = activeStrokeIdRef.current;
     if (!id || pendingStrokePtsRef.current.length < 2) return;
     const pts = pendingStrokePtsRef.current.splice(0, pendingStrokePtsRef.current.length);
-    const role = store.getState().role;
-    send?.(role, 'stroke_points', { id, pts });
+    const state = store.getState();
+    if (state.liveStrokes[id]) send?.(state.role, 'stroke_points', { id, pts });
   }, [store, send]);
 
   const scheduleStrokeBatch = React.useCallback((): void => {
@@ -363,10 +362,7 @@ export function usePointerRouter(
       if (state.tool === 'eraser' && e.button === 0 && state.role === 'trainer') {
         const worldPt = screenToWorld(state.camera, pt.x, pt.y);
         isErasingRef.current = true;
-        eraserPathRef.current = [worldPt.x, worldPt.y];
-        const hits = hitTestStrokes(eraserPathRef.current, state.strokes, state.camera.scale);
-        eraserHitsRef.current = hits;
-        state.setDimmedStrokeIds(hits);
+        state.setEraserPath([worldPt.x, worldPt.y]);
         return;
       }
 
@@ -446,6 +442,7 @@ export function usePointerRouter(
                 origX: obj.x,
                 origY: obj.y,
                 origBucketId: obj.bucketId ?? null,
+                currentBucketId: obj.bucketId ?? null,
                 w: effW,
                 h: effH,
                 startWorldX: worldPt.x,
@@ -513,10 +510,7 @@ export function usePointerRouter(
 
       if (isErasingRef.current && state.role === 'trainer') {
         const worldPt = screenToWorld(state.camera, next.x, next.y);
-        eraserPathRef.current.push(worldPt.x, worldPt.y);
-        const hits = hitTestStrokes(eraserPathRef.current, state.strokes, state.camera.scale);
-        eraserHitsRef.current = hits;
-        state.setDimmedStrokeIds(hits);
+        if (state.eraserPath.length) state.setEraserPath([...state.eraserPath, worldPt.x, worldPt.y]);
         return;
       }
 
@@ -549,12 +543,18 @@ export function usePointerRouter(
         drag.moved = true;
 
         const patch: Record<string, unknown> = { x: nextX, y: nextY };
-        if (drag.origBucketId !== null && drag.kind !== 'bucket') {
-          patch['bucketId'] = null;
+        let collectionChanged = false;
+        if (drag.kind !== 'bucket') {
+          const buckets = state.objects.filter((o): o is BucketObj => o.kind === 'bucket');
+          const target = findCollectionBucket(worldPt, { x: nextX, y: nextY, w: drag.w, h: drag.h }, buckets);
+          const bucketId = target?.id ?? null;
+          collectionChanged = bucketId !== drag.currentBucketId;
+          drag.currentBucketId = bucketId;
+          patch['bucketId'] = bucketId;
         }
 
         const now = Date.now();
-        if (send && now - drag.lastSentAt >= OBJECT_UPDATE_THROTTLE_MS) {
+        if (send && (collectionChanged || now - drag.lastSentAt >= OBJECT_UPDATE_THROTTLE_MS)) {
           drag.lastSentAt = now;
           sendObjectUpdate(store, drag.id, patch, send);
         } else {
@@ -606,7 +606,8 @@ export function usePointerRouter(
       if (activeId && canDraw) {
         const worldPt = screenToWorld(state.camera, next.x, next.y);
         const live = state.liveStrokes[activeId];
-        if (live && live.pts.length >= 2) {
+        if (!live) return;
+        if (live.pts.length >= 2) {
           const lx = live.pts[live.pts.length - 2] ?? 0;
           const ly = live.pts[live.pts.length - 1] ?? 0;
           if ((worldPt.x - lx) ** 2 + (worldPt.y - ly) ** 2 < 0.25) return;
@@ -616,7 +617,7 @@ export function usePointerRouter(
         scheduleStrokeBatch();
       }
     },
-    [store, containerRef, viewSync, scheduleStrokeBatch],
+    [store, containerRef, viewSync, send, scheduleStrokeBatch],
   );
 
   const finishPointer = React.useCallback(
@@ -645,37 +646,13 @@ export function usePointerRouter(
 
       if (isErasingRef.current && pointers.size === 0) {
         isErasingRef.current = false;
-        const hits = eraserHitsRef.current;
-        eraserPathRef.current = [];
-        eraserHitsRef.current = new Set();
         const state = store.getState();
-        state.setDimmedStrokeIds(new Set());
-
-        if (hits.size > 0 && state.role === 'trainer') {
-          const hitStrokes: Stroke[] = state.strokes
-            .filter((s) => hits.has(s.id))
-            .map((s) => ({
-              id: s.id,
-              pts: [...s.pts],
-              color: s.color,
-              width: s.width,
-              author: s.author,
-            }));
-
-          const commitErase = () => {
-            const cur = store.getState();
-            const ids = hitStrokes.map((st) => st.id);
-            cur.optimisticDeleteMany(ids);
-            send?.('trainer', 'object_delete', { ids });
-            cur.history.push({ kind: 'eraser', strokes: hitStrokes });
-            cur.syncHistoryCounts();
-          };
-
-          if (typeof requestAnimationFrame === 'function') {
-            requestAnimationFrame(commitErase);
-          } else {
-            commitErase();
-          }
+        state.setEraserPath([]);
+        if (send && state.eraserPath.length && e.type === 'pointerup') {
+          const point = toLocal(e);
+          const world = screenToWorld(state.camera, point.x, point.y);
+          const path = [...state.eraserPath, world.x, world.y];
+          sendStrokeEdit(store, clipStrokes(path, state.strokes, state.eraserSizePx / (2 * state.camera.scale)), send);
         }
       }
 
@@ -687,10 +664,14 @@ export function usePointerRouter(
           const buckets = state.objects.filter((o): o is BucketObj => o.kind === 'bucket');
           let nextBucketId: string | null | undefined = undefined;
           if (drag.kind !== 'bucket') {
-            const cx = drag.curX + drag.w / 2;
-            const cy = drag.curY + drag.h / 2;
-            const targetBucket = findContainingBucket(cx, cy, buckets);
-            nextBucketId = targetBucket ? targetBucket.id : null;
+            nextBucketId = drag.currentBucketId;
+            if (e.type === 'pointerup') {
+              const point = toLocal(e);
+              const world = screenToWorld(state.camera, point.x, point.y);
+              drag.curX = drag.startX + world.x - drag.startWorldX;
+              drag.curY = drag.startY + world.y - drag.startWorldY;
+              nextBucketId = findCollectionBucket(world, { x: drag.curX, y: drag.curY, w: drag.w, h: drag.h }, buckets)?.id ?? null;
+            }
           }
           const finalPatch: Record<string, unknown> = {
             x: drag.curX,

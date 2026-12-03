@@ -77,16 +77,22 @@ export function useBoardMusic(command: Record<string, unknown> | undefined) {
 export function playStickerPop() {
   if (typeof AudioContext !== 'function') return;
   const context = new AudioContext();
-  const source = context.createOscillator();
+  const source = context.createBufferSource();
+  const duration = .12;
+  const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  source.buffer = buffer;
+  const shape = context.createBiquadFilter();
+  shape.type = 'lowpass';
   const gain = context.createGain();
   const start = context.currentTime;
-  source.frequency.setValueAtTime(650, start);
-  source.frequency.exponentialRampToValueAtTime(140, start + .09);
-  gain.gain.setValueAtTime(.16, start);
-  gain.gain.exponentialRampToValueAtTime(.001, start + .1);
-  source.connect(gain).connect(context.destination);
+  shape.frequency.setValueAtTime(4400, start);
+  shape.frequency.exponentialRampToValueAtTime(500, start + .08);
+  gain.gain.setValueAtTime(.3, start);
+  gain.gain.exponentialRampToValueAtTime(.001, start + duration);
+  source.connect(shape).connect(gain).connect(context.destination);
   source.onended = () => { void context.close().catch(() => undefined); };
   source.start(start);
-  source.stop(start + .11);
   void context.resume().catch(() => { void context.close().catch(() => undefined); });
 }

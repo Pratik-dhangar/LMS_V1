@@ -6,7 +6,7 @@ export const widgetCopy = {
   start: 'Start stopwatch', pause: 'Pause stopwatch', reset: 'Reset stopwatch', stopwatch: 'Stopwatch',
   calculator: 'Calculator', calculatorAccess: 'Learner may use it', calculatorDisplay: 'Calculator display',
   divide: 'Cannot divide by zero', music: 'Background music', enableSound: 'Tap to enable sound',
-  popped: 'Learner popped a sticker.', pop: 'Pop sticker', practice: 'P meter', reinforcement: 'R meter',
+  popped: 'Learner popped a sticker.', pop: 'Pop sticker', popBalloon: 'Pop balloon', practice: 'P meter', reinforcement: 'R meter',
 } as const;
 
 export const praise = {

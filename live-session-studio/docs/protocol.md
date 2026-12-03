@@ -60,6 +60,7 @@ Every message sent or received across the WebSocket connection wraps its payload
 | `stroke_begin` | Client $\to$ Server $\to$ Peer | No (Live only) | Start of a real-time freehand stroke | `{ id: string, color: string, width: number, tool: "pen" }` |
 | `stroke_points` | Client $\to$ Server $\to$ Peer | No (Live only) | Intermediate batched stream of vertices (~50ms) | `{ id: string, pts: number[] }` (flat `[x0, y0, x1, y1, ...]`) |
 | `stroke_commit` | Client $\to$ Server $\to$ Peer | Yes | Finished stroke; server stores and simplifies points | `{ id: string, pts: number[], color: string, width: number }` |
+| `stroke_edit` | Trainer $\to$ Server $\to$ Both | Yes | Replaces ink atomically. The server copies each source stroke's style and author and sends the resulting strokes to both participants. | Request `{ removeIds: string[], restoreIds?: string[], fragments?: { sourceId: string, id: string, pts: number[] }[] }`. Broadcast `{ removeIds: string[], strokes: Stroke[] }`. |
 | `object_add` | Client $\to$ Server $\to$ Peer | Yes | Adds a new canvas object | `{ obj: BoardObject }` |
 | `object_update` | Client $\to$ Server $\to$ Peer | Yes | Updates object properties with concurrency check | `{ id: string, rev: number, patch: Record<string, unknown> }` |
 | `object_delete` | Trainer $\to$ Server $\to$ Peer | Yes (Trainer only) | Soft-deletes one or up to 2000 objects/strokes | `{ id: string } \| { ids: string[] }` |
@@ -82,7 +83,7 @@ The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) rel
 | `stopwatch` | `trainer` | `{ open?: boolean, isRunning: boolean, elapsedMs: number, startedAt: number \| null }` | Yes | |
 | `music` | `trainer` | `{ action: "play" \| "stop" \| "volume", track?: string, volume?: number }` | Yes | |
 | `calculator` | `trainer` | `{ isOpen: boolean, display: string, allowed: boolean }` | Yes | Gates learner `calc_op` |
-| `sticker` | `trainer` | `{ type: "bubbles" \| "smileys" \| "balloons" \| "stars", count: number }` | No | |
+| `sticker` | `trainer` | `{ type: "bubbles" \| "smileys" \| "balloons" \| "stars", count: number, waveId: string }` | No | Both clients derive the sticker IDs from the wave ID and index |
 | `reaction` | `trainer` | `{ type: string }` | No | |
 | `prompt_meter` | `trainer` | `{ value: number }` (0..100) | Yes | |
 | `reinforcement` | `trainer` | `{ value: number, visible: boolean, color?: string }` (0..100) | Yes | |
@@ -90,7 +91,7 @@ The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) rel
 | `media_state_peer` | `trainer`, `learner` | `{ mic: boolean, camera: boolean }` | No | Both peers publish on connection and after toggling a track |
 | `qa_answer` | `learner` | `{ id: string, text: string }` | No | |
 | `qa_submit` | `learner` | `{ id: string }` | No | |
-| `sticker_pop` | `learner` | `{ id: string }` | No | |
+| `sticker_pop` | `trainer`, `learner` | `{ id: string }` | No | Removes the sticker on the peer's board |
 | `calc_op` | `learner` | `{ key: string, display: string }` | No | Rejected (`ERR_FORBIDDEN`) unless `calculator.allowed` is `true` |
 | `view_info` | `trainer`, `learner` | `{ cx: number, cy: number, w: number, h: number }` | No | |
 | `rtc_offer` | Trainer offers | `{ connectionId: string, sdp: string }` | No | Relay, max 16 KB, admitted only |

@@ -21,6 +21,7 @@ import {
   type Stroke,
   type StrokeBeginPayload,
   type StrokeCommitPayload,
+  type StrokeEditPayload,
   type StrokePointsPayload,
   type ToolAccess,
   type ToolAccessPayload,
@@ -40,6 +41,7 @@ export type RelayableMessageType =
   | 'stroke_begin'
   | 'stroke_points'
   | 'stroke_commit'
+  | 'stroke_edit'
   | 'object_add'
   | 'object_update'
   | 'object_delete'
@@ -53,6 +55,7 @@ export type RelayPayloadMap = {
   stroke_begin: StrokeBeginPayload;
   stroke_points: StrokePointsPayload;
   stroke_commit: StrokeCommitPayload;
+  stroke_edit: StrokeEditPayload;
   object_add: ObjectAddPayload;
   object_update: ObjectUpdatePayload;
   object_delete: ObjectDeletePayload;
@@ -227,6 +230,39 @@ export class FakeAuthority {
         }),
         toSender: this.makeAck(p.id, this.rev, ts, msgId),
       };
+    }
+
+    if (validated.type === 'stroke_edit') {
+      if (from !== 'trainer') {
+        return {
+          toPeer: null,
+          toSender: this.makeError(from, 'ERR_FORBIDDEN', 'Only trainer can erase ink', ts, msgId),
+        };
+      }
+      const { removeIds, restoreIds = [], fragments = [] } = validated.payload;
+      const sourceIds = new Set(removeIds);
+      const ids = [...removeIds, ...restoreIds, ...fragments.map(({ id }) => id)];
+      if (new Set(ids).size !== ids.length || removeIds.some((id) => !this.strokes.has(id))
+        || restoreIds.some((id) => !this.deletedStrokes.has(id))
+        || fragments.some(({ id, sourceId }) => !sourceIds.has(sourceId) || this.strokes.has(id) || this.deletedStrokes.has(id))) {
+        return {
+          toPeer: null,
+          toSender: this.makeError(from, 'ERR_STALE_REVISION', 'Stroke edit is out of date', ts, msgId),
+        };
+      }
+      const strokes = fragments.map(({ sourceId, id, pts }) => ({ ...this.strokes.get(sourceId)!, id, pts }));
+      for (const id of removeIds) {
+        this.deletedStrokes.set(id, this.strokes.get(id)!);
+        this.strokes.delete(id);
+      }
+      for (const id of restoreIds) {
+        strokes.push(this.deletedStrokes.get(id)!);
+        this.deletedStrokes.delete(id);
+      }
+      for (const stroke of strokes) this.strokes.set(stroke.id, stroke);
+      this.rev += 1;
+      const result = { ...validated, payload: { removeIds, strokes } };
+      return { toPeer: result, toSender: result };
     }
 
     if (type === 'object_add') {

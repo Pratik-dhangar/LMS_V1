@@ -9,6 +9,7 @@ import time
 
 from starlette.testclient import TestClient
 
+from app.v2.persistence import load_room_from_db
 from app.v2.state import manager
 from main import app
 
@@ -111,6 +112,12 @@ def test_clear_scopes_and_learner_forbidden():
             err = _drain_until_type(l_ws, "error")
             assert err["payload"]["code"] == "ERR_FORBIDDEN"
 
+            l_ws.send_json({
+                "v": 1, "type": "stroke_begin", "ts": 0,
+                "payload": {"id": "interrupted", "color": "#000", "width": 2, "tool": "pen"},
+            })
+            _drain_until_type(t_ws, "stroke_begin")
+
             # Trainer clear strokes -> only strokes cleared, object remains
             t_ws.send_json({
                 "v": 1,
@@ -123,6 +130,11 @@ def test_clear_scopes_and_learner_forbidden():
             relayed1 = _drain_until_type(l_ws, "clear")
             assert relayed1["payload"]["scope"] == "strokes"
             assert ack1["payload"]["rev"] > 0
+            l_ws.send_json({
+                "v": 1, "type": "stroke_commit", "ts": 0,
+                "payload": {"id": "interrupted", "pts": [0, 0, 20, 20], "color": "#000", "width": 2},
+            })
+            assert _drain_until_type(l_ws, "ack")["payload"]["rev"] == ack1["payload"]["rev"]
 
         # Reconnect learner -> snapshot has 0 strokes, 1 object
         with client.websocket_connect(_ws_url(client, room_id, learner_token)) as l_ws2:
@@ -307,6 +319,60 @@ def test_view_update_vc_relayed_and_stored_in_snapshot():
         with client.websocket_connect(_ws_url(client, room_id, learner_token)) as l_ws2:
             snap = _drain_until_type(l_ws2, "snapshot")
             assert snap["payload"]["view"]["vc"] == 7
+
+
+def test_stroke_edit_preserves_author_and_persists_both_versions():
+    client = TestClient(app)
+    room_id, trainer_token, join_code = _create_room(client)
+    learner_token = _join_and_admit(client, room_id, trainer_token, join_code)
+    with client.websocket_connect(_ws_url(client, room_id, trainer_token)) as trainer:
+        _drain_until_type(trainer, "snapshot")
+        with client.websocket_connect(_ws_url(client, room_id, learner_token)) as learner:
+            _drain_until_type(learner, "snapshot")
+            learner.send_json({
+                "v": 1, "type": "stroke_commit", "ts": 0,
+                "payload": {"id": "original", "pts": [0, 0, 100, 0], "color": "#abc", "width": 4},
+            })
+            _drain_until_type(learner, "ack")
+            _drain_until_type(trainer, "stroke_commit")
+
+            edit = {
+                "v": 1, "type": "stroke_edit", "id": "cut", "ts": 0,
+                "payload": {
+                    "removeIds": ["original"],
+                    "fragments": [
+                        {"id": "left", "sourceId": "original", "pts": [0, 0, 25, 0]},
+                        {"id": "right", "sourceId": "original", "pts": [75, 0, 100, 0]},
+                    ],
+                },
+            }
+            learner.send_json(edit)
+            assert _drain_until_type(learner, "error")["payload"]["code"] == "ERR_FORBIDDEN"
+
+            trainer.send_json(edit)
+            cut = _drain_until_type(trainer, "stroke_edit")["payload"]
+            assert _drain_until_type(learner, "stroke_edit")["payload"] == cut
+            assert cut["removeIds"] == ["original"]
+            assert {s["id"] for s in cut["strokes"]} == {"left", "right"}
+            assert all(s["author"] == "learner" and s["color"] == "#abc" and s["width"] == 4 for s in cut["strokes"])
+            revision = _drain_until_type(trainer, "ack")["payload"]["rev"]
+            trainer.send_json(edit)
+            assert _drain_until_type(trainer, "ack")["payload"]["rev"] == revision
+
+            assert asyncio.run(manager.flush_room(room_id, force=True))
+            stored = asyncio.run(load_room_from_db(room_id))
+            assert stored is not None
+            assert set(stored.strokes) == {"left", "right"}
+            assert set(stored.deleted_strokes) == {"original"}
+
+            trainer.send_json({
+                "v": 1, "type": "stroke_edit", "ts": 0,
+                "payload": {"removeIds": ["left", "right"], "restoreIds": ["original"]},
+            })
+            restored = _drain_until_type(learner, "stroke_edit")["payload"]
+            assert restored["strokes"] == [
+                {"id": "original", "pts": [0, 0, 100, 0], "color": "#abc", "width": 4, "author": "learner"}
+            ]
 
 
 def test_batch_object_delete_and_restore_including_learner_forbidden_and_rate_limit():

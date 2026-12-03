@@ -250,7 +250,7 @@ async def flush_room_changes(room_id: str, changes: PendingChanges) -> None:
                         color=str(s_data["color"]),
                         width=float(s_data["width"]),
                         author=str(s_data["author"]),
-                        deleted=False,
+                        deleted=stroke_id in changes.soft_deleted_stroke_ids,
                     )
                 )
 

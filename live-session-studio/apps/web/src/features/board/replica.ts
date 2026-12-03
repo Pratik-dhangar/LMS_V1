@@ -267,6 +267,18 @@ export class BoardReplica {
           toBoardStroke({ ...msg.payload, author: msg.from ?? 'trainer' }),
         );
         break;
+      case 'stroke_edit':
+        if (!msg.payload.strokes) break;
+        for (const id of msg.payload.removeIds) {
+          const stroke = this.strokes.get(id);
+          if (stroke) this.deletedStrokes.set(id, stroke);
+          this.strokes.delete(id);
+        }
+        for (const stroke of msg.payload.strokes) {
+          this.deletedStrokes.delete(stroke.id);
+          this.strokes.set(stroke.id, toBoardStroke(stroke));
+        }
+        break;
       case 'object_add':
         this.objects.set(msg.payload.obj.id, cloneObject(msg.payload.obj));
         break;

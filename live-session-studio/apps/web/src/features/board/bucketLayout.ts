@@ -233,6 +233,31 @@ export function findContainingBucket(
   return match;
 }
 
+export function findCollectionBucket(
+  pointer: { x: number; y: number },
+  item: { x: number; y: number; w: number; h: number },
+  buckets: readonly BucketObj[],
+): BucketObj | null {
+  const underPointer = findContainingBucket(pointer.x, pointer.y, buckets);
+  if (underPointer) return underPointer;
+  const underCenter = findContainingBucket(item.x + item.w / 2, item.y + item.h / 2, buckets);
+  if (underCenter) return underCenter;
+
+  let match: BucketObj | null = null;
+  let bestOverlap = 0.15;
+  for (const bucket of buckets) {
+    const width = Math.min(item.x + item.w, bucket.x + bucket.w) - Math.max(item.x, bucket.x);
+    const height = Math.min(item.y + item.h, bucket.y + bucket.h) - Math.max(item.y, bucket.y);
+    if (width <= 0 || height <= 0) continue;
+    const overlap = (width * height) / Math.min(item.w * item.h, bucket.w * bucket.h);
+    if (overlap > bestOverlap || (overlap === bestOverlap && (!match || bucket.z > match.z))) {
+      bestOverlap = overlap;
+      match = bucket;
+    }
+  }
+  return match;
+}
+
 /**
  * Computes world positions next to a deleted bucket for releasing its contained items.
  */

@@ -187,7 +187,7 @@ async def live_session_ws(
 
             # Validate wire protocol
             try:
-                envelope, _ = validate_typed_message(data)
+                envelope, validated_payload = validate_typed_message(data)
             except (ValidationError, ValueError, TypeError, KeyError) as val_err:
                 await conn.send_json(
                     make_error(ErrorCode.ERR_INVALID_MESSAGE, f"Protocol validation error: {val_err}")
@@ -237,11 +237,16 @@ async def live_session_ws(
                         make_error(ErrorCode.ERR_FORBIDDEN, "Drawing permission disabled", client_id)
                     )
                     continue
+                if payload_dict["id"] in room_state.cleared_live_stroke_ids:
+                    continue
+                room_state.live_stroke_ids[participant_role] = payload_dict["id"]
                 await manager.send_to_peer(room_id, participant_role, outbound_msg)
 
             # ---------------- STROKE POINTS ----------------
             elif msg_type == MessageType.stroke_points:
                 if participant_role == "learner" and not tool_access.get("draw", True):
+                    continue
+                if payload_dict["id"] in room_state.cleared_live_stroke_ids:
                     continue
                 await manager.send_to_peer(room_id, participant_role, outbound_msg)
 
@@ -252,6 +257,14 @@ async def live_session_ws(
                         make_error(ErrorCode.ERR_FORBIDDEN, "Drawing permission disabled", client_id)
                     )
                     continue
+                stroke_id = payload_dict["id"]
+                if stroke_id in room_state.cleared_live_stroke_ids:
+                    await conn.send_json(
+                        make_envelope(MessageType.ack.value, {"id": stroke_id, "rev": room_state.rev}, msg_id=client_id)
+                    )
+                    continue
+                if room_state.live_stroke_ids.get(participant_role) == stroke_id:
+                    room_state.live_stroke_ids.pop(participant_role, None)
                 saved_stroke, new_rev = room_state.commit_stroke(payload_dict, participant_role)
                 outbound_msg["payload"] = saved_stroke
                 await manager.send_to_peer(room_id, participant_role, outbound_msg)
@@ -259,6 +272,34 @@ async def live_session_ws(
                     make_envelope(
                         MessageType.ack.value,
                         {"id": saved_stroke["id"], "rev": new_rev},
+                        msg_id=client_id,
+                    )
+                )
+
+            elif msg_type == MessageType.stroke_edit:
+                if participant_role != "trainer":
+                    await conn.send_json(
+                        make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can erase ink", client_id)
+                    )
+                    continue
+                edit = validated_payload.model_dump(exclude_none=True)
+                try:
+                    strokes, applied = room_state.edit_strokes(
+                        edit["removeIds"],
+                        edit.get("restoreIds", []),
+                        edit.get("fragments", []),
+                    )
+                except ValueError as exc:
+                    await conn.send_json(make_error(ErrorCode.ERR_STALE_REVISION, str(exc), client_id))
+                    continue
+                if applied:
+                    outbound_msg["payload"] = {"removeIds": edit["removeIds"], "strokes": strokes}
+                    await conn.send_json(outbound_msg)
+                    await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                await conn.send_json(
+                    make_envelope(
+                        MessageType.ack.value,
+                        {"id": "stroke_edit", "rev": room_state.rev},
                         msg_id=client_id,
                     )
                 )

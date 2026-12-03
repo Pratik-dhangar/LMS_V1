@@ -29,9 +29,32 @@
 .widget-meters i[data-filled='true'] { background: var(--studio-success); }
 .widget-meters svg { color: var(--meter-tint); filter: drop-shadow(0 0 var(--meter-glow) var(--meter-tint)); }
 .widget-music { position: absolute; bottom: 142px; right: var(--stage-gutter); z-index: 12; }
-.widget-sticker.ui-button { position: absolute; z-index: 10; bottom: -48px; width: 46px; height: 46px; background: transparent; border: 0; animation: sticker-float 6s linear both; }
+.widget-sticker-field { position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: none; }
+.widget-sticker.ui-button {
+  --sticker-size: clamp(60px, 6vw, 100px);
+  position: absolute; bottom: calc(-1 * var(--sticker-size)); width: var(--sticker-size); height: var(--sticker-size);
+  translate: -50% 0; padding: 6px; background: transparent; border: 0; pointer-events: auto;
+  animation: sticker-float 7s linear both;
+}
 .widget-sticker.ui-button svg { width: 100%; height: 100%; fill: color-mix(in srgb, currentColor 25%, transparent); }
-@keyframes sticker-float { to { transform: translateY(-112dvh) rotate(12deg); } }
+.widget-balloon { display: inline-block; position: relative; width: 1em; height: 1.15em; color: #ef4444; }
+.widget-balloon::before {
+  content: ''; position: absolute; inset: 0 0 16%; border-radius: 50% 50% 47% 47% / 44% 44% 56% 56%;
+  background: radial-gradient(ellipse at 30% 25%, rgb(255 255 255 / 72%), transparent 55%), currentColor;
+}
+.widget-balloon::after {
+  content: ''; position: absolute; left: 37%; right: 37%; bottom: 2%; height: 17%;
+  background: currentColor; clip-path: polygon(50% 0, 100% 76%, 50% 100%, 0 76%);
+}
+.widget-sticker .widget-balloon { width: 76%; height: 100%; color: inherit; }
+@keyframes sticker-float {
+  0% { bottom: calc(-1 * var(--sticker-size)); }
+  45% { transform: translateX(12%) rotate(8deg); }
+  100% { bottom: 100%; transform: translateX(-10%) rotate(-8deg); }
+}
+@media (max-height: 519px) {
+  .widget-sticker.ui-button { --sticker-size: clamp(52px, 7vw, 66px); }
+}
 .widget-praise { position: absolute; z-index: 16; left: 50%; top: 45%; transform: translate(-50%, -50%); border-radius: 22px; display: flex; align-items: center; gap: 10px; color: var(--studio-brand); background: var(--studio-surface); box-shadow: var(--studio-shadow); padding: 14px 24px; font-size: clamp(18px, 4vw, 36px); font-weight: 750; white-space: nowrap; pointer-events: none; }
 @media (max-height: 519px) {
   .message-island { padding: 5px 6px 6px 9px; max-width: calc(100% - 120px); }

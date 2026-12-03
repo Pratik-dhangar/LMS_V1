@@ -18,7 +18,4 @@ input.board-bucket-label { width: 112px; background: white; }
   .board-bucket-label { max-width: calc(100% - 52px); padding: 0 8px; font-size: 12px; }
   .board-bucket-rim { min-height: 30px; padding: 3px 6px; }
 }
-.board-item img { filter: drop-shadow(0 5px 8px rgb(0 0 0 / 18%)); }
-.board-item[data-framed='true'] { border-radius: 12px; border: 1px solid var(--studio-line); background: var(--studio-surface); box-shadow: var(--studio-shadow); }
-.board-item[data-framed='true'] img { filter: none; }
 .board-text { padding: 6px; }

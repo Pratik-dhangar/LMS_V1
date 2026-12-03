@@ -29,7 +29,24 @@ test.describe('Learner workspace', () => {
         await expect(board).toBeVisible();
         await expect(page.getByTestId('trainer-video-tile')).toBeVisible();
         const boardBox = (await board.boundingBox())!;
-        if (viewport.height < 520) expect(boardBox.height / viewport.height).toBeGreaterThanOrEqual(.96);
+        if (viewport.height < 520) {
+          expect(boardBox.height / viewport.height).toBeGreaterThanOrEqual(.96);
+          const tools = page.getByRole('group', { name: 'Board tools' });
+          await expect(tools).toHaveCSS('flex-direction', 'column');
+          const palette = page.getByRole('button', { name: 'Choose pen color' });
+          await palette.tap();
+          const drawer = page.getByRole('dialog', { name: 'Choose pen color' });
+          await expect(drawer).toBeVisible();
+          const red = drawer.getByRole('button', { name: 'Red' });
+          const purple = drawer.getByRole('button', { name: 'Purple' });
+          const [redBox, purpleBox, paletteBox] = await Promise.all([red.boundingBox(), purple.boundingBox(), palette.boundingBox()]);
+          expect(purpleBox!.y).toBe(redBox!.y);
+          expect(purpleBox!.x).toBeGreaterThan(redBox!.x);
+          expect(redBox!.x).toBeGreaterThan(paletteBox!.x + paletteBox!.width);
+          await red.tap();
+          await expect(drawer).toBeHidden();
+          await expect(page.getByTestId('tool-pen')).toHaveAttribute('aria-pressed', 'true');
+        }
         const controls = page.getByRole('group', { name: 'Session controls' });
         for (const control of await controls.getByRole('button').all()) {
           const bounds = (await control.boundingBox())!;
@@ -39,7 +56,7 @@ test.describe('Learner workspace', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
         await page.getByRole('button', { name: 'Minimize trainer video' }).tap();
         await expect(page.getByTestId('trainer-video-tile')).toBeHidden();
-        await page.getByRole('button', { name: 'Expand trainer video' }).tap();
+        await page.getByRole('button', { name: 'Show trainer video' }).tap();
         await expect(page.getByTestId('trainer-video-tile')).toBeVisible();
       } finally {
         await context.close();

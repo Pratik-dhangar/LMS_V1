@@ -294,7 +294,6 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
                   height: `${effH}px`,
                   zIndex: derived ? obj.z + 100 : obj.z,
                 }}
-                data-framed={'framed' in img && img.framed === true}
                 className={`board-item flex flex-col select-none ${
                   isSelected ? 'board-selected' : ''
                 }`}

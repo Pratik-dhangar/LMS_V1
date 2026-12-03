@@ -5,7 +5,9 @@ rate limiting, and 1-to-1 connection management.
 import asyncio
 import copy
 import logging
+import math
 import time
+from collections import deque
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -35,6 +37,7 @@ TRAINER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
     "music",
     "calculator",
     "sticker",
+    "sticker_pop",
     "reaction",
     "prompt_meter",
     "reinforcement",
@@ -109,6 +112,8 @@ class InMemoryRoomState:
         self.strokes: dict[str, dict[str, Any]] = copy.deepcopy(data.strokes)
         self.deleted_objects: dict[str, dict[str, Any]] = copy.deepcopy(data.deleted_objects)
         self.deleted_strokes: dict[str, dict[str, Any]] = copy.deepcopy(data.deleted_strokes)
+        self.live_stroke_ids: dict[str, str] = {}
+        self.cleared_live_stroke_ids: deque[str] = deque(maxlen=256)
         self.object_last_writer: dict[str, str] = {}
         self.ephemeral_state: dict[str, dict[str, Any]] = {}
 
@@ -258,7 +263,6 @@ class InMemoryRoomState:
             if item_id in self.strokes:
                 stroke = self.strokes.pop(item_id)
                 self.deleted_strokes[item_id] = stroke
-                self._pending.added_strokes.pop(item_id, None)
                 self._pending.restored_stroke_ids.discard(item_id)
                 self._pending.soft_deleted_stroke_ids.add(item_id)
                 deleted_count += 1
@@ -308,14 +312,61 @@ class InMemoryRoomState:
                 self._pending.deleted_object_ids.add(obj_id)
 
         if scope in ("strokes", "all"):
+            self.cleared_live_stroke_ids.extend(self.live_stroke_ids.values())
+            self.live_stroke_ids.clear()
             for stroke_id in list(self.strokes.keys()):
                 self.deleted_strokes[stroke_id] = self.strokes.pop(stroke_id)
-                self._pending.added_strokes.pop(stroke_id, None)
                 self._pending.restored_stroke_ids.discard(stroke_id)
                 self._pending.soft_deleted_stroke_ids.add(stroke_id)
 
         self._sync_meta_to_pending()
         return self.rev
+
+    def edit_strokes(
+        self,
+        remove_ids: list[str],
+        restore_ids: list[str],
+        fragments: list[dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Validate the whole edit before replacing, undoing, or redoing ink."""
+        source_ids = set(remove_ids)
+        new_ids = [fragment["id"] for fragment in fragments]
+        edit_ids = remove_ids + restore_ids + new_ids
+        if not edit_ids or len(set(edit_ids)) != len(edit_ids):
+            raise ValueError("Stroke edit IDs must be distinct")
+        if any(
+            fragment["sourceId"] not in source_ids
+            or len(fragment["pts"]) % 2
+            or not all(math.isfinite(point) for point in fragment["pts"])
+            for fragment in fragments
+        ):
+            raise ValueError("Invalid stroke fragment")
+
+        if all(stroke_id in self.deleted_strokes for stroke_id in remove_ids) and all(
+            stroke_id in self.strokes for stroke_id in restore_ids + new_ids
+        ):
+            return [], False  # The socket retried an already applied edit.
+
+        if (
+            not source_ids.issubset(self.strokes)
+            or any(stroke_id not in self.deleted_strokes for stroke_id in restore_ids)
+            or any(stroke_id in self.strokes or stroke_id in self.deleted_strokes for stroke_id in new_ids)
+            or any(stroke_id in self.objects or stroke_id in self.deleted_objects for stroke_id in edit_ids)
+        ):
+            raise ValueError("Stroke edit is out of date")
+
+        added = [
+            {**self.strokes[fragment["sourceId"]], "id": fragment["id"], "pts": list(fragment["pts"])}
+            for fragment in fragments
+        ]
+        if remove_ids:
+            self.delete_items(remove_ids)
+        if restore_ids:
+            self.restore_items(restore_ids)
+        for stroke in added:
+            self.strokes[stroke["id"]] = stroke
+            self._pending.added_strokes[stroke["id"]] = copy.deepcopy(stroke)
+        return added + [self.strokes[stroke_id] for stroke_id in restore_ids], True
 
     def commit_stroke(self, stroke_data: dict[str, Any], author: str) -> tuple[dict[str, Any], int]:
         stroke_id = str(stroke_data["id"])
@@ -394,12 +445,17 @@ class InMemoryRoomState:
         for del_id in failed.deleted_object_ids:
             if del_id not in self._pending.upserted_objects:
                 self._pending.deleted_object_ids.add(del_id)
-        for s_id, s_val in failed.added_strokes.items():
-            if s_id not in self._pending.added_strokes and s_id not in self._pending.soft_deleted_stroke_ids:
-                self._pending.added_strokes[s_id] = s_val
-        for s_del in failed.soft_deleted_stroke_ids:
-            if s_del not in self._pending.added_strokes:
-                self._pending.soft_deleted_stroke_ids.add(s_del)
+        for stroke_id in failed.added_strokes.keys() | failed.soft_deleted_stroke_ids | failed.restored_stroke_ids:
+            active = self.strokes.get(stroke_id)
+            stroke = active or self.deleted_strokes.get(stroke_id)
+            if stroke is None:
+                continue
+            self._pending.added_strokes[stroke_id] = copy.deepcopy(stroke)
+            self._pending.restored_stroke_ids.discard(stroke_id)
+            if active:
+                self._pending.soft_deleted_stroke_ids.discard(stroke_id)
+            else:
+                self._pending.soft_deleted_stroke_ids.add(stroke_id)
         self._dirty = True
 
 

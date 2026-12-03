@@ -32,6 +32,7 @@ export const trainerStrings = {
   penStyle: 'Colour and size',
   penColour: 'Pen colour',
   penSize: 'Pen size',
+  eraserSize: 'Eraser size',
   colours: ['Ink', 'Red', 'Gold', 'Green', 'Blue', 'Purple'],
   access: 'Learner can',
   permissions: { select: 'Select', drag: 'Move items', draw: 'Draw', view: 'Pan and zoom' },

@@ -15,7 +15,7 @@ export type HistoryEntry =
       beforePatch: Record<string, unknown>;
       afterPatch: Record<string, unknown>;
     }
-  | { kind: 'eraser'; strokes: Stroke[] }
+  | { kind: 'eraser'; removedIds: string[]; fragmentIds: string[] }
   | {
       kind: 'clear';
       scope: 'strokes' | 'objects' | 'all';

@@ -53,10 +53,20 @@ test('syncs widgets and restores active state after reconnect', async ({ browser
     await t.getByTestId('engage-popover').click();
     await t.getByRole('button', { name: 'Good job', exact: true }).click();
     await expect(l.getByText('Good job')).toBeVisible();
-    await t.getByRole('button', { name: 'Stars', exact: true }).click();
-    await l.getByRole('button', { name: 'Pop sticker' }).first().click();
-    await expect(t.getByText('Learner popped a sticker.')).toBeVisible();
+    await t.getByRole('button', { name: 'Balloons', exact: true }).click();
     await t.keyboard.press('Escape');
+    const balls = (page: typeof t) => page.getByRole('button', { name: 'Pop balloon' });
+    await expect(balls(t)).toHaveCount(8);
+    await expect(balls(l)).toHaveCount(8);
+    const ids = (page: typeof t) => balls(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-sticker-id')!));
+    const wave = await ids(t);
+    expect(await ids(l)).toEqual(wave);
+    expect((await balls(t).first().boundingBox())!.width).toBeGreaterThan((await balls(l).first().boundingBox())!.width);
+    await balls(l).first().click();
+    await expect(t.locator(`[data-sticker-id="${wave[0]}"]`)).toHaveCount(0);
+    await expect(t.getByText('Learner popped a sticker.')).toBeVisible();
+    await balls(t).first().click();
+    await expect(l.locator(`[data-sticker-id="${wave[1]}"]`)).toHaveCount(0);
 
     await t.getByTestId('activities-popover').click();
     await t.getByRole('switch', { name: 'Stopwatch', exact: true }).click();

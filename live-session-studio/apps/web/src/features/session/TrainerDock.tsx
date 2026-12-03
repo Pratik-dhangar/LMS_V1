@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import {
-  Circle, Eraser, Hand, LayoutGrid, Mic, MicOff, MousePointer2, Package, Palette, PartyPopper, PenLine,
+  Circle, Eraser, Hand, LayoutGrid, Mic, MicOff, MousePointer2, Package, Palette, PenLine,
   Redo2, Smile, Sparkles, Star, Trash2, Undo2, UserRound, Video, VideoOff,
 } from 'lucide-react';
 import type { ToolAccess } from '@live-session-studio/protocol';
@@ -13,10 +13,11 @@ import { MediaSettings } from './media/MediaControls';
 import type { MediaDevices } from './media/useMediaDevices';
 import { penColours, publish, removeSelection, Swatches } from './TrainerBoardControls';
 import { trainerStrings as copy } from './trainerStrings';
+import { Balloon } from './widgets/SharedWidgets';
 
 const tools = { pen: PenLine, eraser: Eraser, hand: Hand, select: MousePointer2 } satisfies Record<BoardTool, unknown>;
 const permissionKeys: Array<keyof ToolAccess> = ['select', 'drag', 'draw', 'view'];
-const stickers = [Circle, Smile, PartyPopper, Star] as const;
+const stickers = [Circle, Smile, Balloon, Star] as const;
 const stickerTypes = ['bubbles', 'smileys', 'balloons', 'stars'] as const;
 const praiseTypes = ['good_job', 'wow', 'doing_well', 'thank_you', 'loved_it', 'relax'] as const;
 export const bucketColours = ['#7a5c3f', ...penColours.slice(1)];
@@ -36,6 +37,7 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
   const currentTool = useStore(rt.boardStore, (state) => state.tool);
   const penColor = useStore(rt.boardStore, (state) => state.penColor);
   const penWidth = useStore(rt.boardStore, (state) => state.penWidthPx);
+  const eraserSize = useStore(rt.boardStore, (state) => state.eraserSizePx);
   const access = useStore(rt.boardStore, (state) => state.toolAccess);
   const undoCount = useStore(rt.boardStore, (state) => state.undoCount);
   const redoCount = useStore(rt.boardStore, (state) => state.redoCount);
@@ -88,6 +90,9 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
           <label className="session-pop-row">{copy.penSize}<output>{penWidth}</output></label>
           <input aria-label={copy.penSize} className="session-range" type="range" min="1" max="24" value={penWidth}
             onChange={(event) => board().setPenWidthPx(event.target.valueAsNumber)} />
+          <label className="session-pop-row">{copy.eraserSize}<output>{eraserSize}</output></label>
+          <input aria-label={copy.eraserSize} className="session-range" type="range" min="12" max="100" value={eraserSize}
+            onChange={(event) => board().setEraserSizePx(event.target.valueAsNumber)} />
         </Group>
         <IconButton label={copy.undo} data-testid="undo-btn" disabled={undoCount === 0} onClick={() => performUndo(rt.boardStore, rt.send)}><Undo2 aria-hidden /></IconButton>
         <IconButton label={copy.redo} data-testid="redo-btn" disabled={redoCount === 0} onClick={() => performRedo(rt.boardStore, rt.send)}><Redo2 aria-hidden /></IconButton>
@@ -99,7 +104,7 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
           <h3 className="session-pop-title">{copy.floating}</h3>
           <div className="session-reaction-grid">
             {stickers.map((Icon, index) => <IconButton key={stickerTypes[index]} label={copy.stickers[index]!}
-              onClick={() => publish(rt, 'sticker', { type: stickerTypes[index], count: 8 })}><Icon aria-hidden /></IconButton>)}
+              onClick={() => publish(rt, 'sticker', { type: stickerTypes[index], count: 8, waveId: crypto.randomUUID() })}><Icon aria-hidden /></IconButton>)}
           </div>
           <h3 className="session-pop-title">{copy.praise}</h3>
           <div className="session-praise-grid">

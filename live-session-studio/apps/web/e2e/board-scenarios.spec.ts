@@ -233,13 +233,16 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
         const bBox = await learnerPage.getByTestId(`bucket-${bucketId}`).boundingBox();
         expect(objBox).not.toBeNull();
         expect(bBox).not.toBeNull();
-        const sx = objBox!.x + objBox!.width / 2;
+        const sx = objBox!.x + objBox!.width - 4;
         const sy = objBox!.y + objBox!.height / 2;
-        const tx = bBox!.x + bBox!.width / 2;
+        const tx = bBox!.x + 6;
         const ty = bBox!.y + bBox!.height / 2;
         await learnerPage.mouse.move(sx, sy);
         await learnerPage.mouse.down();
         await learnerPage.mouse.move(tx, ty, { steps: 5 });
+        const id = objTestId.slice('object-'.length);
+        await expect.poll(async () => (await getLearnerObjects()).find((obj) => obj.id === id)?.bucketId).toBe(bucketId);
+        await expect.poll(async () => (await getTrainerObjects()).find((obj) => obj.id === id)?.bucketId).toBe(bucketId);
         await learnerPage.mouse.up();
       };
 
@@ -315,7 +318,7 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       console.log(`[SCENARIO 3 (${mode})] PASS`);
 
       // ---------------- SCENARIO 4 ----------------
-      console.log(`[SCENARIO 4 (${mode})] Eraser sweep removes strokes on both; undo restores; redo removes`);
+      console.log(`[SCENARIO 4 (${mode})] Eraser splits strokes on both; undo and redo preserve both ends`);
       await trainerPage.getByTestId('tool-pen').click();
       const boardBoxT = await trainerPage.getByTestId(trainerBoardTestId).boundingBox();
       await trainerPage.mouse.move(boardBoxT!.x + 150, boardBoxT!.y + 700);
@@ -332,16 +335,16 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       await trainerPage.mouse.move(boardBoxT!.x + 220, boardBoxT!.y + 720, { steps: 4 });
       await trainerPage.mouse.up();
 
-      await expect.poll(getTrainerStrokeCount).toBe(0);
-      await expect.poll(getLearnerStrokeCount).toBe(0);
+      await expect.poll(getTrainerStrokeCount).toBe(2);
+      await expect.poll(getLearnerStrokeCount).toBe(2);
 
       await trainerPage.getByTestId('undo-btn').click();
       await expect.poll(getTrainerStrokeCount).toBe(1);
       await expect.poll(getLearnerStrokeCount).toBe(1);
 
       await trainerPage.getByTestId('redo-btn').click();
-      await expect.poll(getTrainerStrokeCount).toBe(0);
-      await expect.poll(getLearnerStrokeCount).toBe(0);
+      await expect.poll(getTrainerStrokeCount).toBe(2);
+      await expect.poll(getLearnerStrokeCount).toBe(2);
       console.log(`[SCENARIO 4 (${mode})] PASS`);
 
       // ---------------- SCENARIO 5 ----------------
@@ -423,6 +426,17 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       }, mode);
       const trainerIds = (await getTrainerObjects()).map((o) => o.id).sort();
       expect(lateIds).toEqual(trainerIds);
+      if (mode === 'server') {
+        const contents = () => latePage.evaluate(() => {
+          const { strokes, liveStrokes, objects } = window.__SESSION_RUNTIME__!.boardStore.getState();
+          return [strokes.length, Object.keys(liveStrokes).length, objects.length];
+        });
+        await expect.poll(contents).toEqual([2, 0, trainerIds.length]);
+        await trainerPage.getByTestId('clear-popover').click();
+        await trainerPage.getByRole('button', { name: 'Clear everything' }).click();
+        await trainerPage.getByRole('dialog').getByRole('button', { name: 'Clear everything' }).click();
+        await expect.poll(contents).toEqual([0, 0, 0]);
+      }
       await lateContext.close();
       console.log(`[SCENARIO 6 (${mode})] PASS`);
     } finally {

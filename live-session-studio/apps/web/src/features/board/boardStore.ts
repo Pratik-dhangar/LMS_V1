@@ -48,12 +48,13 @@ export interface BoardState {
   liveStrokes: Record<string, LiveStroke>;
   objects: BoardObject[];
   selectedIds: string[];
-  dimmedStrokeIds: Set<string>;
+  eraserPath: number[];
   role: Role;
   toolAccess: ToolAccess;
   tool: BoardTool;
   penColor: string;
   penWidthPx: number;
+  eraserSizePx: number;
   viewport: ViewportSize;
   dirty: boolean;
   toastMessage: string | null;
@@ -72,8 +73,9 @@ export interface BoardState {
   setToolAccess: (access: Partial<ToolAccess>) => void;
   setPenColor: (color: string) => void;
   setPenWidthPx: (px: number) => void;
+  setEraserSizePx: (px: number) => void;
   setSelection: (ids: string[]) => void;
-  setDimmedStrokeIds: (ids: Set<string>) => void;
+  setEraserPath: (points: number[]) => void;
   setToastMessage: (msg: string | null) => void;
   setEphemeral: (topic: string, data: Record<string, unknown>) => void;
   syncHistoryCounts: () => void;
@@ -201,12 +203,13 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     liveStrokes: {},
     objects: replica.getObjects(),
     selectedIds: [],
-    dimmedStrokeIds: new Set(),
+    eraserPath: [],
     role,
     toolAccess: { select: true, drag: true, draw: true, view: false },
     tool: 'pen',
     penColor: role === 'trainer' ? '#f43f5e' : '#38bdf8',
     penWidthPx: 4,
+    eraserSizePx: 44,
     viewport: initialViewport,
     dirty: true,
     toastMessage: null,
@@ -223,8 +226,9 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       set((s) => ({ toolAccess: { ...s.toolAccess, ...access } })),
     setPenColor: (penColor) => set({ penColor }),
     setPenWidthPx: (penWidthPx) => set({ penWidthPx }),
+    setEraserSizePx: (eraserSizePx) => set({ eraserSizePx, dirty: true }),
     setSelection: (selectedIds) => set({ selectedIds }),
-    setDimmedStrokeIds: (dimmedStrokeIds) => set({ dimmedStrokeIds, dirty: true }),
+    setEraserPath: (eraserPath) => set({ eraserPath, dirty: true }),
     setToastMessage: (toastMessage) => set({ toastMessage }),
     setEphemeral: (topic, data) => set((s) => {
       const next = { ...s.ephemeralState };
@@ -404,6 +408,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         camera: fit(snapshot.view, w, h),
         selectedIds: [],
         liveStrokes: {},
+        eraserPath: [],
         dirty: true,
       });
     },
@@ -437,9 +442,18 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
           set({ toastMessage: msg.payload.message });
         }
       }
+      let liveStrokes = state.liveStrokes;
+      if (msg.type === 'clear' && msg.payload.scope !== 'objects') {
+        liveStrokes = {};
+      } else if (msg.type === 'stroke_commit') {
+        const { [msg.payload.id]: _committed, ...remaining } = liveStrokes;
+        liveStrokes = remaining;
+      }
       set({
         strokes: state.replica.getStrokes(),
         objects: state.replica.getObjects(),
+        liveStrokes,
+        eraserPath: msg.type === 'clear' && msg.payload.scope !== 'objects' ? [] : state.eraserPath,
         dirty: true,
       });
     },
@@ -508,6 +522,8 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       set({
         strokes: state.replica.getStrokes(),
         objects: state.replica.getObjects(),
+        liveStrokes: scope === 'objects' ? state.liveStrokes : {},
+        eraserPath: scope === 'objects' ? state.eraserPath : [],
         selectedIds: scope === 'strokes' ? state.selectedIds : [],
         dirty: true,
       });
@@ -549,6 +565,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       set({
         strokes: state.replica.getStrokes(),
         liveStrokes: {},
+        eraserPath: [],
         dirty: true,
       });
     },

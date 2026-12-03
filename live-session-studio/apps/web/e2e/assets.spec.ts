@@ -23,7 +23,8 @@ test('uploads and places assets, follows page and playback changes, and restores
     await expect(videoCard).toBeVisible();
     await imageCard.click();
     await expect(l.getByAltText('circle.png')).toBeVisible();
-    await expect(l.getByAltText('circle.png').locator('xpath=../..')).toHaveAttribute('data-framed', 'false');
+    await expect(l.getByAltText('circle.png').locator('xpath=ancestor::*[@data-object-id][1]'))
+      .toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
     await pdfCard.scrollIntoViewIfNeeded();
     const box = (await pdfCard.boundingBox())!;

@@ -108,6 +108,17 @@ export const StrokeCommitPayloadSchema = z.object({
   width: z.number().min(0),
 });
 
+export const StrokeEditPayloadSchema = z.object({
+  removeIds: z.array(z.string().min(1)).max(2000),
+  restoreIds: z.array(z.string().min(1)).max(2000).optional(),
+  fragments: z.array(z.object({
+    id: z.string().min(1),
+    sourceId: z.string().min(1),
+    pts: z.array(z.number().finite()).min(2).refine((pts) => pts.length % 2 === 0),
+  })).max(2000).optional(),
+  strokes: z.array(StrokeSchema).max(4000).optional(),
+});
+
 export const ObjectAddPayloadSchema = z.object({
   obj: BoardObjectSchema,
 });
@@ -177,6 +188,7 @@ export const MessageTypeSchema = z.enum([
   'stroke_begin',
   'stroke_points',
   'stroke_commit',
+  'stroke_edit',
   'object_add',
   'object_update',
   'object_delete',
@@ -214,6 +226,11 @@ export const StrokePointsMessageSchema = EnvelopeBaseSchema.extend({
 export const StrokeCommitMessageSchema = EnvelopeBaseSchema.extend({
   type: z.literal('stroke_commit'),
   payload: StrokeCommitPayloadSchema,
+});
+
+export const StrokeEditMessageSchema = EnvelopeBaseSchema.extend({
+  type: z.literal('stroke_edit'),
+  payload: StrokeEditPayloadSchema,
 });
 
 export const ObjectAddMessageSchema = EnvelopeBaseSchema.extend({
@@ -280,6 +297,7 @@ export const ProtocolMessageSchema = z.discriminatedUnion('type', [
   StrokeBeginMessageSchema,
   StrokePointsMessageSchema,
   StrokeCommitMessageSchema,
+  StrokeEditMessageSchema,
   ObjectAddMessageSchema,
   ObjectUpdateMessageSchema,
   ObjectDeleteMessageSchema,

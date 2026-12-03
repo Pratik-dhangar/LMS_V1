@@ -9,7 +9,7 @@ import { sendObjectAdd } from '../board/boardActions';
 import { BUCKET_DEFAULT_HEIGHT, BUCKET_DEFAULT_WIDTH, findFirstFreeBucketSpot } from '../board/bucketLayout';
 import { toView } from '../board/camera';
 import { getRoomInfo } from './api';
-import { MediaDiagnostics, VideoTile } from './media/MediaControls';
+import { ExpandPeerVideo, MediaDiagnostics, VideoTile } from './media/MediaControls';
 import type { SessionMedia } from './media/usePeerConnection';
 import type { SessionRuntime } from './RoomPages';
 import { sessionStrings } from './sessionStrings';
@@ -65,7 +65,10 @@ function TrainerVideo({ learnerName, live, media }: { learnerName: string; live:
         {collapsed ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
       </IconButton>
     </div>
-    <div hidden={collapsed}><VideoTile name={learnerName} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="learner-video-tile" /></div>
+    <div className="trainer-remote-video" hidden={collapsed}>
+      <VideoTile name={learnerName} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="learner-video-tile" />
+      {!collapsed && <ExpandPeerVideo name={learnerName} roleLabel={copy.learner} peer={media.peer} />}
+    </div>
     {!collapsed && selfView && <VideoTile name={copy.you} stream={media.devices.stream} status={media.devices.enabled} local testId="trainer-self-video-tile" />}
   </SnapCard>;
 }
