@@ -235,6 +235,12 @@ def test_reject_closes_learner_socket_and_end_closes_with_4410():
             l_ws.receive_json()
         assert exc_info.value.code == 4403
 
+    ticket_after_reject = client_l.post(
+        f"/api/v2/rooms/{room_id}/ws-ticket", headers={"Authorization": f"Bearer {learner_token}"},
+    )
+    assert ticket_after_reject.status_code == 403
+    assert "ticket" not in ticket_after_reject.json()
+
     # End closes trainer socket with 4410 and subsequent connects close with 4410
     with client_t.websocket_connect(_ws_url(client_t, room_id, trainer_token)) as t_ws:
         t_ws.receive_json()  # snapshot

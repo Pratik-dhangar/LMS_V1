@@ -38,8 +38,7 @@ interface JoinByCodeResponse extends JoinRoomResponse {
 
 export interface RejoinRoomResponse {
   learnerToken: string;
-  admissionState: string;
-  status: string;
+  state: string;
 }
 
 export interface WsTicketResponse {

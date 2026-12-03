@@ -217,6 +217,9 @@ async def issue_ws_ticket(
     if room_state.status == "ended":
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="Room has ended")
 
+    if claims["role"] == "learner" and room_state.admission_state == "rejected":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Learner was rejected")
+
     ticket = create_ws_ticket(
         room_id=room_id,
         role=str(claims["role"]),

@@ -1,5 +1,5 @@
 import { validateMessage, type ProtocolMessage, type Role } from '@live-session-studio/protocol';
-import { getWsBaseUrl, issueWsTicket, rejoinRoom, saveRoomAuth } from './api';
+import { ApiError, getWsBaseUrl, issueWsTicket, rejoinRoom, saveRoomAuth } from './api';
 import type { OutboundMessage, Transport, TransportStatus, TransportStatusEvent } from './transport';
 
 export const BUFFERED_AMOUNT_LIMIT_BYTES = 1_000_000;
@@ -9,6 +9,9 @@ export const MAX_RECONNECT_MS = 15_000;
 export const REJOIN_REFRESH_THRESHOLD_SEC = 600; // 10 minutes
 
 const LIVE_ONLY_TYPES = new Set(['stroke_begin', 'stroke_points', 'view_update', 'ephemeral']);
+const httpTerminalReasons: Partial<Record<number, string>> = {
+  401: 'session expired', 403: 'learner removed', 404: 'room not found', 410: 'session ended',
+};
 const ACKABLE_TYPES = new Set([
   'stroke_commit',
   'object_add',
@@ -248,6 +251,11 @@ export class WsTransport implements Transport {
         }
 
         const code = ev.code;
+        if ((code === 4401 || code === 4403) && /(?:rejected by trainer|learner was rejected)/i.test(ev.reason ?? '')) {
+          this.manuallyClosed = true;
+          this.emitStatus('closed', 'learner removed');
+          return;
+        }
         if (code === 4401) {
           if (!this.retried4401) {
             this.retried4401 = true;
@@ -279,6 +287,14 @@ export class WsTransport implements Transport {
       };
     } catch (err) {
       if (!isCurrent()) return;
+      if (err instanceof ApiError) {
+        const reason = httpTerminalReasons[err.status];
+        if (reason) {
+          this.manuallyClosed = true;
+          this.emitStatus('closed', reason);
+          return;
+        }
+      }
       const msg = err instanceof Error ? err.message : 'Connection failed';
       this.scheduleReconnect(msg);
     }

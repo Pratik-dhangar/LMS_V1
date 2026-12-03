@@ -1,9 +1,17 @@
+import type { BrowserContext } from '@playwright/test';
+
 export interface RoomAndPair {
   roomId: string;
   trainerToken: string;
   learnerToken: string;
   learnerJoinCode: string;
   apiBaseUrl: string;
+}
+
+export async function authenticateContext(context: BrowserContext, roomId: string, token: string, role: 'trainer' | 'learner') {
+  await context.addInitScript(({ id, auth }) => {
+    sessionStorage.setItem(`lss_auth_${id}`, JSON.stringify(auth));
+  }, { id: roomId, auth: { token, role } });
 }
 
 export function getE2EApiUrl(): string {
