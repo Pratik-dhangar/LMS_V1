@@ -18,7 +18,7 @@ export function getE2EApiUrl(): string {
   return process.env['E2E_API_URL'] || 'http://127.0.0.1:18000';
 }
 
-export async function createRoomAndPair(apiBaseUrl = getE2EApiUrl()): Promise<RoomAndPair> {
+export async function createRoomAndPair(apiBaseUrl = getE2EApiUrl(), admit = true): Promise<RoomAndPair> {
   const createRes = await fetch(`${apiBaseUrl}/api/v2/rooms`, { method: 'POST' });
   if (!createRes.ok) {
     throw new Error(`createRoom failed: ${createRes.status} ${await createRes.text()}`);
@@ -39,12 +39,14 @@ export async function createRoomAndPair(apiBaseUrl = getE2EApiUrl()): Promise<Ro
   }
   const { learnerToken } = (await joinRes.json()) as { learnerToken: string };
 
-  const admitRes = await fetch(`${apiBaseUrl}/api/v2/rooms/${encodeURIComponent(roomId)}/admit`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${trainerToken}` },
-  });
-  if (!admitRes.ok) {
-    throw new Error(`admitLearner failed: ${admitRes.status} ${await admitRes.text()}`);
+  if (admit) {
+    const admitRes = await fetch(`${apiBaseUrl}/api/v2/rooms/${encodeURIComponent(roomId)}/admit`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${trainerToken}` },
+    });
+    if (!admitRes.ok) {
+      throw new Error(`admitLearner failed: ${admitRes.status} ${await admitRes.text()}`);
+    }
   }
 
   return { roomId, trainerToken, learnerToken, learnerJoinCode, apiBaseUrl };

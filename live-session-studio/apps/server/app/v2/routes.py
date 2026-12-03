@@ -261,6 +261,10 @@ async def admit_learner(
             make_envelope(MessageType.snapshot.value, room_state.to_snapshot_payload())
         )
         trainer_conn = manager.get_conn(room_id, "trainer")
+        await learner_conn.send_json(make_envelope(
+            MessageType.peer.value,
+            {"role": Role.trainer.value, "state": manager.get_peer_state(room_id, "learner").value},
+        ))
         if trainer_conn:
             await trainer_conn.send_json(
                 make_envelope(

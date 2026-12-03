@@ -39,6 +39,7 @@ TRAINER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
     "prompt_meter",
     "reinforcement",
     "media_state",
+    "media_state_peer",
     "view_info",
     "rtc_offer",
     "rtc_answer",
@@ -53,6 +54,7 @@ LEARNER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
     "qa_submit",
     "sticker_pop",
     "calc_op",
+    "media_state_peer",
     "view_info",
     "rtc_offer",
     "rtc_answer",
@@ -745,6 +747,11 @@ class RoomConnectionManager:
                     v2_log(logger, logging.INFO, room_id, role, "Disconnected")
         if target is not None:
             await target.stop_writer()
+            if self.get_conn(room_id, role) is None:
+                await self.send_to_peer(room_id, role, {
+                    "v": 1, "type": "peer", "ts": int(time.time() * 1000),
+                    "payload": {"role": role, "state": PeerState.disconnected.value},
+                })
 
     def get_conn(self, room_id: str, role: str) -> SessionConnection | None:
         return self._rooms.get(room_id, {}).get(role)

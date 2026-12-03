@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import { ChevronDown, ChevronUp, GripVertical, Hourglass, LayoutGrid, Lock, PanelTop, Power, Unlock, UserRound, Video, VideoOff } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, Hourglass, LayoutGrid, Lock, PanelTop, Power, Unlock, Video, VideoOff } from 'lucide-react';
 import type { BucketObj } from '@live-session-studio/protocol';
 import { Button, Dialog, IconButton, Pill } from '../../ui/primitives';
 import { ThemeButton } from '../../ui/ThemeProvider';
@@ -9,6 +9,8 @@ import { sendObjectAdd } from '../board/boardActions';
 import { BUCKET_DEFAULT_HEIGHT, BUCKET_DEFAULT_WIDTH, findFirstFreeBucketSpot } from '../board/bucketLayout';
 import { toView } from '../board/camera';
 import { getRoomInfo } from './api';
+import { MediaDiagnostics, VideoTile } from './media/MediaControls';
+import type { SessionMedia } from './media/usePeerConnection';
 import type { SessionRuntime } from './RoomPages';
 import { sessionStrings } from './sessionStrings';
 import { SnapCard } from './SnapCard';
@@ -21,6 +23,7 @@ import './sessionWorkspace.css';
 
 type Props = {
   rt: SessionRuntime;
+  media: SessionMedia;
   roomId: string;
   token: string;
   connectionStatus: TransportStatus;
@@ -46,7 +49,7 @@ function SessionClock({ createdAt }: { createdAt: number }) {
   return <Pill><span className="session-live-dot" />{copy.live} · <span className="tabular-nums" ref={stamp} /></Pill>;
 }
 
-function TrainerVideo({ learnerName, live }: { learnerName: string; live: boolean }) {
+function TrainerVideo({ learnerName, live, media }: { learnerName: string; live: boolean; media: SessionMedia }) {
   const [collapsed, setCollapsed] = useState(false);
   const [selfView, showSelfView] = useState(true);
   return <SnapCard className={`trainer-video ${collapsed ? 'collapsed' : ''}`} testId="trainer-video-card">
@@ -61,14 +64,12 @@ function TrainerVideo({ learnerName, live }: { learnerName: string; live: boolea
         {collapsed ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
       </IconButton>
     </div>
-    {!collapsed && <>
-      <div className="session-video-tile" data-testid="learner-video-tile"><UserRound aria-hidden /><span>{learnerName}</span></div>
-      {selfView && <div className="session-video-tile local"><UserRound aria-hidden /><span>{copy.you}</span></div>}
-    </>}
+    <div hidden={collapsed}><VideoTile name={learnerName} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="learner-video-tile" /></div>
+    {!collapsed && selfView && <VideoTile name={copy.you} stream={media.devices.stream} status={media.devices.enabled} local testId="trainer-self-video-tile" />}
   </SnapCard>;
 }
 
-export function TrainerWorkspace({ rt, roomId, token, connectionStatus, peerState, learnerWaiting, onAdmit, onReject, onEnd }: Props) {
+export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, peerState, learnerWaiting, onAdmit, onReject, onEnd }: Props) {
   const [startedAt, setStartedAt] = useState(Date.now);
   const [learnerName, setLearnerName] = useState<string>(copy.learner);
   const [showFrame, setShowFrame] = useState(false);
@@ -125,10 +126,11 @@ export function TrainerWorkspace({ rt, roomId, token, connectionStatus, peerStat
       <div className="session-stage">
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
           className="session-canvas" showLearnerOverlay={showFrame} showWorldGrid={false} />
-        <TrainerVideo learnerName={learnerName} live={peerState === 'connected' || peerState === 'admitted'} />
+        <TrainerVideo learnerName={learnerName} live={peerState === 'connected' || peerState === 'admitted'} media={media} />
         <TrainerPanels rt={rt} />
-        <TrainerDock rt={rt} addBucket={addBucket} />
+        <TrainerDock rt={rt} addBucket={addBucket} devices={media.devices} />
         <ZoomControls rt={rt} />
+        <MediaDiagnostics peer={media.peer} />
       </div>
       <Dialog open={learnerWaiting} title={copy.waiting} description={copy.admitDescription}>
         <div className="session-dialog-actions" data-testid="admit-modal">

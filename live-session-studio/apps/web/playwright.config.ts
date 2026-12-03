@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
@@ -43,16 +44,17 @@ export default defineConfig({
     ...(useServer
       ? [
           {
-            command: `"${pythonExe}" -m uvicorn main:app --host 127.0.0.1 --port ${apiPort}`,
+            command: `"${pythonExe}" -m uvicorn e2e_app:app --host 127.0.0.1 --port ${apiPort}`,
             cwd: serverDir,
-            url: `${apiUrl}/healthz`,
-            reuseExistingServer: !process.env.CI,
+            url: `${apiUrl}/readyz`,
+            reuseExistingServer: false,
             timeout: 30000,
             env: {
               ...process.env,
               ...(testDbUrl ? { DATABASE_URL: testDbUrl, TEST_DATABASE_URL: testDbUrl } : {}),
-              JWT_SECRET: 'e2e-test-jwt-secret-key-at-least-32-bytes-long',
-              TURN_SECRET: 'e2e-test-turn-secret-key-at-least-32-bytes',
+              JWT_SECRET: randomBytes(32).toString('hex'),
+              TURN_SECRET: randomBytes(32).toString('hex'),
+              TURN_URLS: '',
               ENABLE_DEV_AUTH: 'false',
               ALLOWED_ORIGINS: 'http://127.0.0.1:5174',
             },

@@ -64,8 +64,15 @@ textarea.session-notes { min-height: 220px; }
 .learner-video { width: 150px; }
 .learner-video.minimized { width: auto; }
 .learner-video.minimized > button { border-radius: 50%; box-shadow: var(--studio-shadow); }
-.learner-video .session-video-tile button { position: absolute; top: 4px; right: 4px; border: 0; background: rgb(0 0 0 / 45%); color: white; }
-.learner-video .session-video-tile button svg { width: 16px; height: 16px; }
+.learner-video-content > button { position: absolute; top: 4px; right: 4px; border: 0; background: rgb(0 0 0 / 45%); color: white; }
+.learner-video-content > button svg { width: 16px; height: 16px; }
+.session-video-tile > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.session-video-tile > video[data-camera='false'] { opacity: 0; }
+.session-video-tile.local > video { transform: scaleX(-1); }
+.session-video-icons { position: absolute; top: 6px; left: 6px; display: flex; gap: 3px; }
+.session-video-icons svg { background: rgb(0 0 0 / 55%); border-radius: 3px; }
+.session-video-placeholder { position: absolute; top: 68%; font-size: 10px; text-align: center; }
+.session-media-debug { position: absolute; z-index: 13; bottom: var(--dock-offset); left: 14px; padding: 8px; border: 1px solid var(--studio-line); border-radius: 8px; background: var(--studio-surface); font-size: 11px; pointer-events: none; }
 .learner-control-wrap { position: absolute; inset: auto 0 max(16px, env(safe-area-inset-bottom)) 0; display: flex; justify-content: center; pointer-events: none; z-index: 12; }
 .learner-controls, .learner-tools { display: flex; align-items: center; gap: 6px; padding: 5px; border: 1px solid var(--studio-line); border-radius: 999px; background: var(--studio-surface); box-shadow: var(--studio-shadow); pointer-events: auto; }
 .learner-controls .ui-button, .learner-tools .ui-button { border-radius: 999px; }

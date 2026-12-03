@@ -15,3 +15,9 @@
 
 - The `clear` message handles whole-board and stroke scopes. Remove selected uses the existing soft-delete operation and releases items when the selection contains a bucket.
 - The brief references later numbering for the Content, Prompt, and Notes panels. This implementation follows the substantive packages listed in the brief. Shared widgets belong to WP5, uploads and the asset library to WP6, and saved notes to WP7.
+
+## WP4
+
+- The active runtime obtains ICE configuration from the authenticated v2 route. The credential scan covers the active Studio client and server source. The supplied read-only `legacy/` reference includes old provider configuration and is outside that source scan.
+- The trainer initiates all offers and ICE restarts. The learner can signal a recovery request on `rtc_hangup`. The relay remains compatible with its existing role allowlists, while the clients enforce offer and answer direction.
+- Playwright imports a separate test server entrypoint bound to loopback with an authenticated control for closing the learner socket. The production entrypoint does not include that route.

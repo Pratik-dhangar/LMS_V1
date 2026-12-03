@@ -87,15 +87,16 @@ The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) rel
 | `prompt_meter` | `trainer` | `{ value: number }` (0..100) | No | |
 | `reinforcement` | `trainer` | `{ value: number, visible: boolean }` (0..100) | No | |
 | `media_state` | `trainer` | `{ id: string, playing: boolean, currentTime: number }` | No | |
+| `media_state_peer` | `trainer`, `learner` | `{ mic: boolean, camera: boolean }` | No | Both peers publish on connection and after toggling a track |
 | `qa_answer` | `learner` | `{ id: string, text: string }` | No | |
 | `qa_submit` | `learner` | `{ id: string }` | No | |
 | `sticker_pop` | `learner` | `{ id: string }` | No | |
 | `calc_op` | `learner` | `{ key: string, display: string }` | No | Rejected (`ERR_FORBIDDEN`) unless `calculator.allowed` is `true` |
 | `view_info` | `trainer`, `learner` | `{ cx: number, cy: number, w: number, h: number }` | No | |
-| `rtc_offer` | `trainer`, `learner` | `{ sdp: string }` | No | Peer relay only, max 16 KB, admitted only |
-| `rtc_answer` | `trainer`, `learner` | `{ sdp: string }` | No | Peer relay only, max 16 KB, admitted only |
-| `rtc_ice` | `trainer`, `learner` | `{ candidate: unknown }` | No | Peer relay only, max 16 KB, admitted only |
-| `rtc_hangup` | `trainer`, `learner` | `{}` | No | Peer relay only, max 16 KB, admitted only |
+| `rtc_offer` | Trainer offers | `{ connectionId: string, sdp: string }` | No | Relay, max 16 KB, admitted only |
+| `rtc_answer` | Learner answers | `{ connectionId: string, sdp: string }` | No | Relay, max 16 KB, admitted only |
+| `rtc_ice` | `trainer`, `learner` | `{ connectionId: string, candidate: RTCIceCandidateInit }` | No | Relay, max 16 KB, admitted only |
+| `rtc_hangup` | `trainer`, `learner` | `{ connectionId?: string, recover?: "restart" \| "recreate" }` | No | A learner can request recovery while the trainer remains the offerer |
 | `ping` | `trainer`, `learner` | `{}` | No | Heartbeat |
 | `pong` | `trainer`, `learner` | `{}` | No | Heartbeat (allowed for waiting learners) |
 

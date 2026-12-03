@@ -418,6 +418,7 @@ async def live_session_ws(
             # ---------------- EPHEMERAL ----------------
             elif msg_type == MessageType.ephemeral:
                 topic = str(payload_dict.get("topic", ""))
+                ephemeral_data = payload_dict.get("data", {})
                 allowed_topics = ALLOWED_EPHEMERAL_TOPICS.get(participant_role, frozenset())
                 if topic not in allowed_topics:
                     await conn.send_json(
@@ -427,6 +428,14 @@ async def live_session_ws(
                             client_id,
                         )
                     )
+                    continue
+
+                if topic == "media_state_peer" and (
+                    not isinstance(ephemeral_data, dict)
+                    or set(ephemeral_data) != {"mic", "camera"}
+                    or not all(isinstance(value, bool) for value in ephemeral_data.values())
+                ):
+                    await conn.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, "Invalid peer media state", client_id))
                     continue
 
                 if topic.startswith("rtc_"):
@@ -453,7 +462,6 @@ async def live_session_ws(
                         )
                         continue
 
-                ephemeral_data = payload_dict.get("data", {})
                 if isinstance(ephemeral_data, dict):
                     room_state.update_ephemeral_state(topic, ephemeral_data)
 
@@ -465,11 +473,3 @@ async def live_session_ws(
         v2_log(logger, logging.ERROR, room_id, participant_role, "Unexpected WebSocket error", exc_info=True)
     finally:
         await manager.disconnect(room_id, participant_role, conn)
-        await manager.send_to_peer(
-            room_id,
-            participant_role,
-            make_envelope(
-                MessageType.peer.value,
-                {"role": participant_role, "state": PeerState.disconnected.value},
-            ),
-        )

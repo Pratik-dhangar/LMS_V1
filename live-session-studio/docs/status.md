@@ -37,3 +37,9 @@ Checks passed for protocol Vitest (19), web Vitest (38), pytest (67), and real-s
 Added the full-height landscape phone board, portrait rotate screen, trainer video card with a round minimized state, feature-detected fullscreen, and permission-aware drawing and navigation controls. Styled admission, leave, ended, removed, and replaced-tab states. A rejected learner now gets a terminal response when opening the room again.
 
 Checks passed for protocol Vitest (19), web Vitest (38), pytest (67), and real-server Playwright (24). Chromium checked all six learner viewports, at least 96 percent board height on landscape phones, 36 px or larger controls, no horizontal scroll, access toggling, tab replacement, leave confirmation, and rejection. Typecheck, lint, Ruff, and mypy passed. One Windows asyncio connection-reset message appeared as a browser context closed. The server and suite continued successfully. Video, learner widgets, and ended-session feedback follow in WP4, WP5, and WP7.
+
+## WP4 — WebRTC audio and video
+
+Added real device capture, microphone and camera switching, mirrored trainer preview, remote video and track indicators, and query-gated diagnostics. The trainer offers after the learner is admitted and connected. Both peers fetch ICE configuration for each new connection and queue ICE until the remote description is ready. Socket reconnect rebuilds the media connection. Removed the legacy unauthenticated ICE alias.
+
+Checks passed for protocol Vitest (19), web Vitest (45), pytest (67), and real-server Playwright (25). Chromium fake cameras produced remote frames on both sides, the mute indicator updated, and video resumed after an authenticated test fixture closed the learner socket. The active-source TURN scan, typecheck, lint, Ruff, and mypy passed. A real TURN relay and physical device testing remain open.

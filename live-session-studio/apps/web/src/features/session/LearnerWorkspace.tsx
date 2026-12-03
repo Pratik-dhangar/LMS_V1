@@ -8,6 +8,8 @@ import { ThemeButton } from '../../ui/ThemeProvider';
 import { useToast } from '../../ui/Toast';
 import { BoardViewport } from '../board/BoardViewport';
 import type { SessionRuntime } from './RoomPages';
+import { MediaDiagnostics, MediaSettings, VideoTile } from './media/MediaControls';
+import type { SessionMedia } from './media/usePeerConnection';
 import { sessionStrings } from './sessionStrings';
 import { SnapCard } from './SnapCard';
 import { penColours, Swatches } from './TrainerBoardControls';
@@ -39,15 +41,14 @@ const copy = {
   pen: 'Draw',
 } as const;
 
-export function LearnerWorkspace({ rt, connectionStatus }: { rt: SessionRuntime; connectionStatus: TransportStatus }) {
+export function LearnerWorkspace({ rt, connectionStatus, media }: { rt: SessionRuntime; connectionStatus: TransportStatus; media: SessionMedia }) {
   const access = useStore(rt.boardStore, (state) => state.toolAccess);
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const color = useStore(rt.boardStore, (state) => state.penColor);
   const movedAway = useStore(rt.boardStore, (state) => state.learnerMovedAway);
   const [minimized, setMinimized] = useState(false);
   const [leave, setLeave] = useState(false);
-  const [mic, setMic] = useState(true);
-  const [camera, setCamera] = useState(true);
+  const { mic, camera } = media.devices.enabled;
   const [fullscreen, setFullscreen] = useState(false);
   const showToast = useToast();
   const hasFullscreen = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
@@ -84,14 +85,13 @@ export function LearnerWorkspace({ rt, connectionStatus }: { rt: SessionRuntime;
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
           className="session-canvas" showWorldGrid={false} />
         <SnapCard className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
-          {minimized ? (
+          {minimized && (
             <IconButton label={copy.expandVideo} onClick={() => setMinimized(false)}><UserRound aria-hidden /></IconButton>
-          ) : (
-            <div className="session-video-tile local" data-testid="trainer-video-tile">
-              <UserRound aria-hidden /><span>{copy.trainer}</span>
-              <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Minus aria-hidden /></IconButton>
-            </div>
           )}
+          <div className="learner-video-content" hidden={minimized}>
+            <VideoTile name={copy.trainer} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="trainer-video-tile" />
+            <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Minus aria-hidden /></IconButton>
+          </div>
         </SnapCard>
         {access.view && movedAway && <Button className="learner-return" data-testid="back-to-trainer-btn"
           onClick={() => rt.viewSync.backToTrainerView()}>{sessionStrings.backToTrainer}</Button>}
@@ -110,17 +110,19 @@ export function LearnerWorkspace({ rt, connectionStatus }: { rt: SessionRuntime;
           </div>}
         </div>}
         <div className="learner-control-wrap"><div className="learner-controls" role="group" aria-label={copy.controls}>
-          <IconButton label={mic ? copy.disableMic : copy.enableMic} onClick={() => setMic(!mic)} aria-pressed={mic}>
+          <IconButton label={mic ? copy.disableMic : copy.enableMic} onClick={() => media.devices.toggle('mic')} aria-pressed={mic}>
             {mic ? <Mic aria-hidden /> : <MicOff aria-hidden />}
           </IconButton>
-          <IconButton label={camera ? copy.disableCamera : copy.enableCamera} onClick={() => setCamera(!camera)} aria-pressed={camera}>
+          <IconButton label={camera ? copy.disableCamera : copy.enableCamera} onClick={() => media.devices.toggle('camera')} aria-pressed={camera}>
             {camera ? <Video aria-hidden /> : <VideoOff aria-hidden />}
           </IconButton>
+          <MediaSettings devices={media.devices} />
           {hasFullscreen && <IconButton label={fullscreen ? copy.exitFullscreen : copy.fullscreen} onClick={() => void toggleFullscreen()}>
             {fullscreen ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
           </IconButton>}
           <Button onClick={() => setLeave(true)}><LogOut aria-hidden />{copy.leave}</Button>
         </div></div>
+        <MediaDiagnostics peer={media.peer} />
       </main>
       <Dialog title={copy.confirmLeave} description={copy.leaveDescription} open={leave} onOpenChange={setLeave}>
         <div className="session-dialog-actions">

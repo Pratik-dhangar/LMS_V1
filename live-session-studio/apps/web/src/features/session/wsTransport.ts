@@ -114,6 +114,10 @@ export class WsTransport implements Transport {
     return this.status;
   }
 
+  getRoomToken(): string {
+    return this.token;
+  }
+
   getUnackedCount(): number {
     return this.unackedOps.size;
   }

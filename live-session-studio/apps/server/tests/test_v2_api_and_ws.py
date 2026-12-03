@@ -638,6 +638,7 @@ def test_ice_servers_turn_rest_hmac_and_stun_fallback(monkeypatch: pytest.Monkey
 
     # Requires token
     unauth = client.get("/api/v2/ice-servers")
+    assert client.get("/api/ice-servers").status_code == 404
     assert unauth.status_code == 401
 
     # STUN-only fallback when TURN unset

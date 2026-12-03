@@ -134,8 +134,3 @@ async def readyz(response: Response):
         logger.error("Readiness check failed: %s", exc)
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "not_ready", "database": "error"}
-
-
-@app.get("/api/ice-servers")
-async def ice_servers():
-    return {"ice_servers": settings.ICE_SERVERS}

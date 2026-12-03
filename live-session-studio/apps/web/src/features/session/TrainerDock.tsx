@@ -9,6 +9,8 @@ import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives
 import { performRedo, performUndo, sendClearBoard, sendObjectUpdate } from '../board/boardActions';
 import type { BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
+import { MediaSettings } from './media/MediaControls';
+import type { MediaDevices } from './media/useMediaDevices';
 import { penColours, publish, removeSelection, Swatches } from './TrainerBoardControls';
 import { trainerStrings as copy } from './trainerStrings';
 
@@ -29,7 +31,7 @@ function ToggleRow({ label, checked, onChange, testId }: { label: string; checke
   return <div className="session-pop-row"><span>{label}</span><Toggle label={label} checked={checked} onCheckedChange={onChange} data-testid={testId} /></div>;
 }
 
-export function TrainerDock({ rt, addBucket }: { rt: SessionRuntime; addBucket: (color: string) => void }) {
+export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; addBucket: (color: string) => void; devices: MediaDevices }) {
   const dock = useRef<HTMLDivElement>(null);
   const currentTool = useStore(rt.boardStore, (state) => state.tool);
   const penColor = useStore(rt.boardStore, (state) => state.penColor);
@@ -44,8 +46,7 @@ export function TrainerDock({ rt, addBucket }: { rt: SessionRuntime; addBucket: 
   const calculator = useStore(rt.boardStore, (state) => state.ephemeralState.calculator);
   const [bucketColor, setBucketColor] = useState(bucketColours[0]!);
   const [clearOpen, setClearOpen] = useState(false);
-  const [mic, setMic] = useState(true);
-  const [camera, setCamera] = useState(true);
+  const { mic, camera } = devices.enabled;
   const [track, setTrack] = useState('1');
   const [volume, setVolume] = useState(0.35);
   const board = rt.boardStore.getState;
@@ -75,8 +76,9 @@ export function TrainerDock({ rt, addBucket }: { rt: SessionRuntime; addBucket: 
   return <>
     <div className="session-dock-wrap">
       <div ref={dock} className="session-dock" role="group" aria-label={copy.trainerTools}>
-        <IconButton label={copy.mic} aria-pressed={mic} onClick={() => setMic(!mic)}>{mic ? <Mic aria-hidden /> : <MicOff aria-hidden />}</IconButton>
-        <IconButton label={copy.camera} aria-pressed={camera} onClick={() => setCamera(!camera)}>{camera ? <Video aria-hidden /> : <VideoOff aria-hidden />}</IconButton>
+        <IconButton label={copy.mic} aria-pressed={mic} onClick={() => devices.toggle('mic')}>{mic ? <Mic aria-hidden /> : <MicOff aria-hidden />}</IconButton>
+        <IconButton label={copy.camera} aria-pressed={camera} onClick={() => devices.toggle('camera')}>{camera ? <Video aria-hidden /> : <VideoOff aria-hidden />}</IconButton>
+        <MediaSettings devices={devices} />
         <span className="dock-separator" aria-hidden />
         {Object.entries(tools).map(([id, Icon]) => <IconButton key={id} label={copy.tools[id as BoardTool]} aria-pressed={currentTool === id}
           data-testid={`tool-${id}`} onClick={() => board().setTool(id as BoardTool)}><Icon aria-hidden /></IconButton>)}

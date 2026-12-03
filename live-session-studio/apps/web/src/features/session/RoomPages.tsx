@@ -19,6 +19,8 @@ import {
 import { sessionStrings as copy } from './sessionStrings';
 import type { TransportStatusEvent } from './transport';
 import { LearnerWorkspace } from './LearnerWorkspace';
+import { useMediaDevices } from './media/useMediaDevices';
+import { usePeerConnection } from './media/usePeerConnection';
 import { TrainerWorkspace } from './TrainerWorkspace';
 import { WsTransport } from './wsTransport';
 
@@ -82,6 +84,9 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
     runtimeRef.current = { boardStore, viewSync, transport, send };
   }
   const rt = runtimeRef.current;
+  const devices = useMediaDevices(Boolean(auth && admitted && !ended && !fatalReason));
+  const peer = usePeerConnection(rt, auth?.role, devices);
+  const media = { devices, peer };
 
   React.useEffect(() => {
     if (!auth || !rt) return;
@@ -172,13 +177,14 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
     </SessionStateScreen>;
   }
 
-  if (auth.role === 'learner') return <LearnerWorkspace rt={rt} connectionStatus={connectionStatus} />;
+  if (auth.role === 'learner') return <LearnerWorkspace rt={rt} connectionStatus={connectionStatus} media={media} />;
 
   return (
     <TrainerWorkspace
       roomId={roomId}
       token={auth.token}
       rt={rt}
+      media={media}
       connectionStatus={connectionStatus}
       peerState={peerState}
       learnerWaiting={learnerWaitingModal}
