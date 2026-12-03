@@ -100,6 +100,7 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
     setSessionId(roomId);
     setRole(auth.role);
     window.__SESSION_RUNTIME__ = rt;
+    let departureNotice: ReturnType<typeof setTimeout> | undefined;
 
     const unsubStatus = rt.transport.onStatus((ev: TransportStatusEvent) => {
       setConnectionState(ev.status, ev.reason ?? null, ev.retryCount);
@@ -118,7 +119,14 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
       if (msg.type === 'peer') {
         if (msg.payload.role !== auth.role) setPeerState(msg.payload.state);
         if (auth.role === 'trainer' && msg.payload.role === 'learner') {
-          setLearnerWaitingModal(msg.payload.state === 'waiting');
+          const { state, displayName, left } = msg.payload;
+          setLearnerWaitingModal(state === 'waiting');
+          clearTimeout(departureNotice);
+          if (state === 'disconnected' && displayName) {
+            const announce = () => showToast(copy.participantLeft(displayName), true);
+            if (left) announce();
+            else departureNotice = setTimeout(announce, 2500);
+          }
         }
         return;
       }
@@ -145,13 +153,14 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
     void rt.transport.connect();
 
     return () => {
+      clearTimeout(departureNotice);
       unsubStatus();
       unsubMsg();
       rt.viewSync.dispose();
       rt.transport.close('unmount');
       delete window.__SESSION_RUNTIME__;
     };
-  }, [auth, rt, roomId, setConnectionState, setPeerState, setRole, setSessionId]);
+  }, [auth, rt, roomId, setConnectionState, setPeerState, setRole, setSessionId, showToast]);
 
 
   if (!auth || !rt) {

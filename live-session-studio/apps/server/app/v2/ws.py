@@ -167,6 +167,7 @@ async def live_session_ws(
             )
 
     # 5. Main message pump (no DB sessions held open across receive!)
+    left = False
     try:
         while not conn.closed:
             try:
@@ -379,15 +380,22 @@ async def live_session_ws(
                 if "id" in payload_dict:
                     del_ids = [str(payload_dict["id"])]
                     ack_id = del_ids[0]
+                    bucket_ids = room_state.delete_bucket(ack_id)
                 else:
                     del_ids = [str(x) for x in payload_dict["ids"]]
                     ack_id = f"delete:{len(del_ids)}"
-                _, new_rev = room_state.delete_items(del_ids)
-                await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                    bucket_ids = None
+                if bucket_ids is None:
+                    room_state.delete_items(del_ids)
+                    await manager.send_to_peer(room_id, participant_role, outbound_msg)
+                elif bucket_ids:
+                    outbound_msg["payload"] = {"ids": bucket_ids}
+                    await conn.send_json(outbound_msg)
+                    await manager.send_to_peer(room_id, participant_role, outbound_msg)
                 await conn.send_json(
                     make_envelope(
                         MessageType.ack.value,
-                        {"id": ack_id, "rev": new_rev},
+                        {"id": ack_id, "rev": room_state.rev},
                         msg_id=client_id,
                     )
                 )
@@ -400,7 +408,13 @@ async def live_session_ws(
                     )
                     continue
                 restore_ids = [str(x) for x in payload_dict["ids"]]
-                _, new_rev = room_state.restore_items(restore_ids)
+                restored, new_rev = room_state.restore_items(restore_ids)
+                outbound_msg["payload"] = {"ids": restore_ids}
+                if payload_dict.get("includeObjects") is True:
+                    outbound_msg["payload"]["objects"] = [
+                        room_state.objects[obj_id] for obj_id in restored if obj_id in room_state.objects
+                    ]
+                    await conn.send_json(outbound_msg)
                 await manager.send_to_peer(room_id, participant_role, outbound_msg)
                 await conn.send_json(
                     make_envelope(
@@ -508,9 +522,10 @@ async def live_session_ws(
 
                 await manager.send_to_peer(room_id, participant_role, outbound_msg)
 
-    except WebSocketDisconnect:
+    except WebSocketDisconnect as exc:
+        left = exc.code == 1000 and exc.reason == "left"
         v2_log(logger, logging.INFO, room_id, participant_role, "WebSocket disconnected")
     except Exception:  # noqa: BLE001
         v2_log(logger, logging.ERROR, room_id, participant_role, "Unexpected WebSocket error", exc_info=True)
     finally:
-        await manager.disconnect(room_id, participant_role, conn)
+        await manager.disconnect(room_id, participant_role, conn, left=left)

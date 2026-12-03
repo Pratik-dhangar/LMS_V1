@@ -5,7 +5,7 @@ import { assetCopy } from '../session/assets/assetStrings';
 import './boardObjects.css';
 import type { StoreApi } from 'zustand/vanilla';
 import type { BoardObject, BucketObj, ImageObj, TextObj } from '@live-session-studio/protocol';
-import { deleteBucketWithRelease, sendObjectUpdate } from './boardActions';
+import { sendObjectDelete, sendObjectUpdate } from './boardActions';
 import type { BoardState } from './boardStore';
 import { computeBucketLayout, type BucketItemPlacement } from './bucketLayout';
 import type { SendRelayFn } from './viewSync';
@@ -216,7 +216,7 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
 
   const handleDeleteBucket = (bucket: BucketObj) => {
     if (!send || !isTrainer) return;
-    deleteBucketWithRelease(store, bucket, send);
+    sendObjectDelete(store, bucket.id, send);
   };
 
   const handleSaveText = (id: string, nextText: string) => {

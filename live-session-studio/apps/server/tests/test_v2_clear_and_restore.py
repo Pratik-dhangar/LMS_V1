@@ -375,6 +375,58 @@ def test_stroke_edit_preserves_author_and_persists_both_versions():
             ]
 
 
+def test_bucket_delete_archives_current_contents_and_restores_the_same_group():
+    client = TestClient(app)
+    room_id, trainer_token, join_code = _create_room(client)
+    learner_token = _join_and_admit(client, room_id, trainer_token, join_code)
+    with client.websocket_connect(_ws_url(client, room_id, trainer_token)) as trainer:
+        _drain_until_type(trainer, "snapshot")
+        with client.websocket_connect(_ws_url(client, room_id, learner_token)) as learner:
+            _drain_until_type(learner, "snapshot")
+
+            def send(kind: str, payload: dict) -> None:
+                trainer.send_json({"v": 1, "type": kind, "ts": 0, "payload": payload})
+
+            geometry = {"x": 10, "y": 10, "w": 100, "h": 100, "z": 1, "rev": 1}
+            send("object_add", {"obj": {**geometry, "id": "bucket", "kind": "bucket", "label": "Bin", "color": "#123"}})
+            _drain_until_type(trainer, "ack")
+            _drain_until_type(learner, "object_add")
+            for obj_id, bucket_id in [("inside", "bucket"), ("previous", "bucket"), ("loose", None)]:
+                send("object_add", {"obj": {
+                    **geometry, "id": obj_id, "kind": "text", "text": obj_id, "bucketId": bucket_id,
+                }})
+                _drain_until_type(trainer, "ack")
+                _drain_until_type(learner, "object_add")
+
+            send("object_delete", {"id": "previous"})
+            _drain_until_type(trainer, "ack")
+            _drain_until_type(learner, "object_delete")
+
+            for _ in range(2):
+                send("object_delete", {"id": "bucket"})
+                for peer in (trainer, learner):
+                    assert _drain_until_type(peer, "object_delete")["payload"] == {"ids": ["bucket", "inside"]}
+                _drain_until_type(trainer, "ack")
+
+            assert asyncio.run(manager.flush_room(room_id, force=True))
+            stored = asyncio.run(load_room_from_db(room_id))
+            assert stored is not None
+            assert set(stored.objects) == {"loose"}
+            assert stored.deleted_objects["inside"]["bucketId"] == "bucket"
+
+            learner.send_json({"v": 1, "type": "object_update", "ts": 0, "payload": {
+                "id": "loose", "rev": 1, "patch": {"bucketId": "bucket"},
+            }})
+            assert _drain_until_type(learner, "error")["payload"]["code"] == "ERR_STALE_REVISION"
+
+            send("restore", {"ids": ["bucket", "inside"], "includeObjects": True})
+            for peer in (trainer, learner):
+                objects = _drain_until_type(peer, "restore")["payload"]["objects"]
+                assert [obj["id"] for obj in objects] == ["bucket", "inside"]
+                assert objects[1]["bucketId"] == "bucket"
+                assert "_deletedBucketIds" not in objects[0]
+
+
 def test_batch_object_delete_and_restore_including_learner_forbidden_and_rate_limit():
     client = TestClient(app)
     room_id, trainer_token, join_code = _create_room(client)

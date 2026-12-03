@@ -28,6 +28,7 @@ export const sessionStrings = {
   waiting: 'Waiting for your trainer',
   leaveWaitingRoom: 'Leave waiting room',
   waitingDescription: 'The board will open when your trainer lets you in.',
+  participantLeft: (displayName: string) => `${displayName} left the session`,
   noSession: 'Session access required',
   noSessionDescription: 'Create a room or join with the code from your trainer.',
   ended: 'Session ended',

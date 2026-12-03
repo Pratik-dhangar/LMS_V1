@@ -430,6 +430,9 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       }
       if (msg.type === 'ack') {
         state.history.noteAck(msg.payload.id, msg.payload.rev);
+        state.history.finishBucketDelete(msg.payload.id, []);
+      } else if (msg.type === 'object_delete' && 'ids' in msg.payload && msg.payload.ids[0]) {
+        state.history.finishBucketDelete(msg.payload.ids[0], msg.payload.ids);
       }
       state.replica.applyRemoteMessage(msg);
       if (msg.type === 'error') {
@@ -449,9 +452,13 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         const { [msg.payload.id]: _committed, ...remaining } = liveStrokes;
         liveStrokes = remaining;
       }
+      const objects = state.replica.getObjects();
       set({
         strokes: state.replica.getStrokes(),
-        objects: state.replica.getObjects(),
+        objects,
+        selectedIds: msg.type === 'object_delete' ? state.selectedIds.filter((id) => state.replica.getObject(id)) : state.selectedIds,
+        undoCount: state.history.getUndoCount(),
+        redoCount: state.history.getRedoCount(),
         liveStrokes,
         eraserPath: msg.type === 'clear' && msg.payload.scope !== 'objects' ? [] : state.eraserPath,
         dirty: true,

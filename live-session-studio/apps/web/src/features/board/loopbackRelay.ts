@@ -374,6 +374,12 @@ export class FakeAuthority {
       }
       const p = payload as ObjectDeletePayload;
       const delIds = 'id' in p ? [p.id] : p.ids;
+      const bucket = 'id' in p ? this.objects.get(p.id) : undefined;
+      if (bucket?.kind === 'bucket') {
+        for (const item of this.objects.values()) {
+          if (item.kind !== 'bucket' && item.bucketId === bucket.id) delIds.push(item.id);
+        }
+      }
       this.rev += 1;
       for (const id of delIds) {
         const obj = this.objects.get(id);
@@ -387,6 +393,10 @@ export class FakeAuthority {
           this.deletedStrokes.set(id, { ...st, pts: [...st.pts] });
           this.strokes.delete(id);
         }
+      }
+      if (bucket?.kind === 'bucket') {
+        const result = validateMessage({ ...validated, payload: { ids: delIds } });
+        return { toPeer: result, toSender: result };
       }
       const ackId = 'id' in p ? p.id : `delete:${delIds.length}`;
       return {
@@ -404,18 +414,24 @@ export class FakeAuthority {
       }
       const p = payload as RestorePayload;
       this.rev += 1;
+      const restoredObjects: BoardObject[] = [];
       for (const id of p.ids) {
         const delObj = this.deletedObjects.get(id);
         if (delObj && !this.objects.has(id)) {
           this.deletedObjects.delete(id);
           const restoredObj = { ...delObj, rev: delObj.rev + 1 };
           this.objects.set(id, restoredObj);
+          restoredObjects.push(restoredObj);
         }
         const delSt = this.deletedStrokes.get(id);
         if (delSt && !this.strokes.has(id)) {
           this.deletedStrokes.delete(id);
           this.strokes.set(id, { ...delSt, pts: [...delSt.pts] });
         }
+      }
+      if (p.includeObjects) {
+        const result = validateMessage({ ...validated, payload: { ids: p.ids, objects: restoredObjects } });
+        return { toPeer: result, toSender: result };
       }
       return {
         toPeer: validated,

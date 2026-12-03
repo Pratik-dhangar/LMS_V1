@@ -236,20 +236,3 @@ export function findCollectionBucket(
   }
   return match;
 }
-
-/**
- * Computes world positions next to a deleted bucket for releasing its contained items.
- */
-export function computeReleasedPositions(
-  bucket: BucketObj,
-  items: readonly BoardObject[],
-): Array<{ id: string; x: number; y: number }> {
-  const gap = 16;
-  const startX = bucket.x + bucket.w + gap;
-  let curY = bucket.y;
-  return items.map((item) => {
-    const pos = { id: item.id, x: startX, y: curY };
-    curY += Math.max(48, item.h) + gap;
-    return pos;
-  });
-}

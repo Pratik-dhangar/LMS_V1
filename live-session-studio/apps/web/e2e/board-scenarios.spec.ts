@@ -436,6 +436,21 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
           return [strokes.length, Object.keys(liveStrokes).length, objects.length];
         });
         await expect.poll(contents).toEqual([2, 0, trainerIds.length]);
+        await trainerPage.getByTestId(`bucket-delete-${bucketId}`).click();
+        for (const page of [trainerPage, latePage]) {
+          await expect(page.getByTestId(`bucket-${bucketId}`)).toHaveCount(0);
+          await expect(page.getByTestId(`object-${bananaId}`)).toHaveCount(0);
+          await expect(page.getByTestId(`object-${appleId}`)).toBeVisible();
+        }
+        await latePage.reload();
+        await expect(latePage.getByTestId('session-board')).toBeVisible();
+        await expect.poll(contents).toEqual([2, 0, trainerIds.length - 2]);
+        await trainerPage.getByTestId('undo-btn').click();
+        await expect(latePage.getByTestId(`bucket-count-${bucketId}`)).toHaveText('1');
+        await trainerPage.getByTestId('redo-btn').click();
+        await expect(latePage.getByTestId(`object-${bananaId}`)).toHaveCount(0);
+        await trainerPage.getByTestId('undo-btn').click();
+        await expect(latePage.getByTestId(`bucket-count-${bucketId}`)).toHaveText('1');
         await trainerPage.getByTestId('clear-popover').click();
         await trainerPage.getByRole('button', { name: 'Clear everything' }).click();
         await trainerPage.getByRole('dialog').getByRole('button', { name: 'Clear everything' }).click();

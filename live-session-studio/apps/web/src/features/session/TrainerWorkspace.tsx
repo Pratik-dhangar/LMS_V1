@@ -50,16 +50,16 @@ function SessionClock({ createdAt }: { createdAt: number }) {
   return <Pill><span className="session-live-dot" />{copy.live} · <span className="tabular-nums" ref={stamp} /></Pill>;
 }
 
-function TrainerVideo({ learnerName, live, media, cardRef }: {
-  learnerName: string; live: boolean; media: SessionMedia; cardRef: Ref<HTMLDivElement>;
+function TrainerVideo({ learnerName, learnerPresent, media, cardRef }: {
+  learnerName: string; learnerPresent: boolean; media: SessionMedia; cardRef: Ref<HTMLDivElement>;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [selfView, showSelfView] = useState(true);
   return <SnapCard cardRef={cardRef} className={`trainer-video ${collapsed ? 'collapsed' : ''}`} testId="trainer-video-card">
     <div className="trainer-video-header">
       <GripVertical size={16} aria-hidden />
-      <span className="session-live-dot" data-live={live} />
-      <strong>{learnerName}</strong>
+      <span className="session-live-dot" data-live={learnerPresent} />
+      <strong>{learnerPresent ? learnerName : copy.you}</strong>
       <IconButton label={selfView ? copy.hideSelfView : copy.selfView} variant="ghost" onClick={() => showSelfView(!selfView)}>
         {selfView ? <VideoOff aria-hidden /> : <Video aria-hidden />}
       </IconButton>
@@ -67,10 +67,10 @@ function TrainerVideo({ learnerName, live, media, cardRef }: {
         {collapsed ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
       </IconButton>
     </div>
-    <div className="trainer-remote-video" hidden={collapsed}>
+    {learnerPresent && <div className="trainer-remote-video" hidden={collapsed}>
       <VideoTile name={learnerName} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="learner-video-tile" />
       {!collapsed && <ExpandPeerVideo name={learnerName} roleLabel={copy.learner} peer={media.peer} />}
-    </div>
+    </div>}
     {!collapsed && selfView && <VideoTile name={copy.you} stream={media.devices.stream} status={media.devices.enabled} local testId="trainer-self-video-tile" />}
   </SnapCard>;
 }
@@ -133,7 +133,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
       <div className="session-stage">
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
           className="session-canvas" showWorldGrid={false} />
-        <TrainerVideo cardRef={videoCard} learnerName={learnerName} live={peerState === 'connected' || peerState === 'admitted'} media={media} />
+        <TrainerVideo cardRef={videoCard} learnerName={learnerName} learnerPresent={peerState === 'connected' || peerState === 'admitted'} media={media} />
         <TrainerPanels rt={rt} />
         <TrainerDock rt={rt} addBucket={addBucket} devices={media.devices} />
         <ZoomControls rt={rt} />

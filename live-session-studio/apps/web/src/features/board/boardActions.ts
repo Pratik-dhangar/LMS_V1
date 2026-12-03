@@ -1,7 +1,7 @@
 import type { StoreApi } from 'zustand/vanilla';
-import type { BoardObject, BucketObj, Stroke, StrokeFragment } from '@live-session-studio/protocol';
+import type { BoardObject, Stroke, StrokeFragment } from '@live-session-studio/protocol';
 import type { BoardState } from './boardStore';
-import { computeReleasedPositions } from './bucketLayout';
+import type { HistoryEntry } from './history';
 import type { SendRelayFn } from './viewSync';
 
 export function sendObjectAdd(
@@ -40,45 +40,41 @@ export function sendObjectDelete(
   store: StoreApi<BoardState>,
   id: string,
   send: SendRelayFn,
-  recordHistory = true,
 ): void {
   const s = store.getState();
   if (s.role !== 'trainer') return;
+  if (s.replica.getObject(id)?.kind === 'bucket') {
+    sendBucketDelete(s, id, send);
+    return;
+  }
   const deleted = s.optimisticDelete(id);
   if (!deleted) return;
   send('trainer', 'object_delete', { id });
-  if (recordHistory) {
-    if (deleted.kind === 'object') {
-      s.history.push({
-        kind: 'object_delete',
-        itemKind: 'object',
-        obj: { ...(deleted.prev as BoardObject) },
-      });
-    } else {
-      const prevStroke = deleted.prev as Stroke;
-      s.history.push({
-        kind: 'object_delete',
-        itemKind: 'stroke',
-        stroke: { ...prevStroke, pts: [...prevStroke.pts] },
-      });
-    }
-    s.syncHistoryCounts();
+  if (deleted.kind === 'object') {
+    s.history.push({ kind: 'object_delete', itemKind: 'object', obj: { ...(deleted.prev as BoardObject) } });
+  } else {
+    const prevStroke = deleted.prev as Stroke;
+    s.history.push({ kind: 'object_delete', itemKind: 'stroke', stroke: { ...prevStroke, pts: [...prevStroke.pts] } });
+  }
+  s.syncHistoryCounts();
+}
+
+function sendBucketDelete(
+  state: BoardState,
+  id: string,
+  send: SendRelayFn,
+  entry?: Extract<HistoryEntry, { kind: 'bucket_delete' | 'object_add' }>,
+) {
+  if (state.history.beginBucketDelete(id, entry)) {
+    state.syncHistoryCounts();
+    send('trainer', 'object_delete', { id });
   }
 }
 
-export function deleteBucketWithRelease(
-  store: StoreApi<BoardState>,
-  bucket: BucketObj,
-  send: SendRelayFn,
-): void {
-  const s = store.getState();
-  if (s.role !== 'trainer') return;
-  const contained = s.objects.filter((o) => o.kind !== 'bucket' && o.bucketId === bucket.id);
-  const released = computeReleasedPositions(bucket, contained);
-  for (const pos of released) {
-    sendObjectUpdate(store, pos.id, { x: pos.x, y: pos.y, bucketId: null }, send);
+function restoreBucketItems(ids: string[], send: SendRelayFn) {
+  for (let offset = 0; offset < ids.length; offset += 2000) {
+    send('trainer', 'restore', { ids: ids.slice(offset, offset + 2000), includeObjects: true });
   }
-  sendObjectDelete(store, bucket.id, send, true);
 }
 
 export function sendClearBoard(
@@ -125,8 +121,14 @@ export function performUndo(store: StoreApi<BoardState>, send: SendRelayFn): boo
     s.optimisticDelete(entry.stroke.id);
     send('trainer', 'object_delete', { id: entry.stroke.id });
   } else if (entry.kind === 'object_add') {
-    s.optimisticDelete(entry.obj.id);
-    send('trainer', 'object_delete', { id: entry.obj.id });
+    if (entry.obj.kind === 'bucket') {
+      sendBucketDelete(s, entry.obj.id, send, entry);
+    } else {
+      s.optimisticDelete(entry.obj.id);
+      send('trainer', 'object_delete', { id: entry.obj.id });
+    }
+  } else if (entry.kind === 'bucket_delete') {
+    restoreBucketItems(entry.removedIds, send);
   } else if (entry.kind === 'object_delete') {
     if (entry.itemKind === 'object') {
       s.optimisticAddObject(entry.obj);
@@ -203,8 +205,14 @@ export function performRedo(store: StoreApi<BoardState>, send: SendRelayFn): boo
       width: entry.stroke.width,
     });
   } else if (entry.kind === 'object_add') {
-    s.optimisticAddObject(entry.obj);
-    send('trainer', 'object_add', { obj: entry.obj });
+    if (entry.removedIds) {
+      restoreBucketItems(entry.removedIds, send);
+    } else {
+      s.optimisticAddObject(entry.obj);
+      send('trainer', 'object_add', { obj: entry.obj });
+    }
+  } else if (entry.kind === 'bucket_delete') {
+    sendBucketDelete(s, entry.id, send, entry);
   } else if (entry.kind === 'object_delete') {
     const id = entry.itemKind === 'object' ? entry.obj.id : entry.stroke.id;
     s.optimisticDelete(id);

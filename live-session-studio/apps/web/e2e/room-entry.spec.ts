@@ -56,6 +56,8 @@ test('a learner can join by code, leave and return, and receive placed images', 
     await expect(learnerPage.getByTestId('session-board')).toHaveCount(0);
     await learnerPage.getByRole('button', { name: 'Leave waiting room' }).click();
     await expect(learnerPage).toHaveURL(/\/join$/);
+    const departure = trainerPage.getByRole('alert').filter({ hasText: 'Morgan left the session' });
+    await expect(departure).toBeVisible();
     await learnerPage.getByRole('button', { name: 'Rejoin session' }).click();
     await expect(learnerPage.getByTestId('learner-waiting-screen')).toBeVisible();
     await expect(trainerPage.getByRole('dialog', { name: 'Morgan', exact: true })).toBeVisible();
@@ -80,6 +82,7 @@ test('a learner can join by code, leave and return, and receive placed images', 
     await learnerPage.getByRole('button', { name: 'Rejoin session' }).click();
     await expect(learnerPage.getByAltText('circle.png')).toHaveCount(2);
     await expect.poll(imagePositions).toEqual(placed);
+    await expect(trainerPage.getByTestId('learner-video-tile')).toBeVisible();
   } finally {
     await learner.close();
     await trainer.close();

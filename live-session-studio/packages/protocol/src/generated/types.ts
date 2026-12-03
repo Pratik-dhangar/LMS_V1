@@ -169,6 +169,8 @@ export type ObjectDeletePayload = { id: string } | { ids: string[] };
 
 export interface RestorePayload {
   ids: string[];
+  objects?: BoardObject[];
+  includeObjects?: boolean;
 }
 
 export interface ClearPayload {
@@ -220,6 +222,8 @@ export interface ErrorPayload {
 export interface PeerPayload {
   role: Role;
   state: PeerState;
+  displayName?: string;
+  left?: boolean;
 }
 
 export type MessageType =

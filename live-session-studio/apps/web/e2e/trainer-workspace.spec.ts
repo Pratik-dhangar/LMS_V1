@@ -47,7 +47,8 @@ for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width + 16, height: viewport.height });
       await expect(video).toHaveAttribute('data-corner', 'bottom-right');
       await page.getByRole('button', { name: 'Expand videos' }).click();
-      await expect(page.getByTestId('learner-video-tile')).toBeVisible();
+      await expect(page.getByTestId('trainer-self-video-tile')).toBeVisible();
+      await expect(page.getByTestId('learner-video-tile')).toHaveCount(0);
 
       await page.keyboard.press('p');
       await expect(page.getByTestId('tool-pen')).toHaveAttribute('aria-pressed', 'true');

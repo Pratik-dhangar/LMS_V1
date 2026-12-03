@@ -231,6 +231,12 @@ class InMemoryRoomState:
         if current_rev != client_rev and not is_same_sender_pos:
             return None, ErrorCode.ERR_STALE_REVISION, copy.deepcopy(existing), current_rev
 
+        bucket_id = patch.get("bucketId")
+        if bucket_id is not None and (
+            not isinstance(bucket_id, str) or self.objects.get(bucket_id, {}).get("kind") != "bucket"
+        ):
+            return None, ErrorCode.ERR_STALE_REVISION, copy.deepcopy(existing), current_rev
+
         self.rev += 1
         new_obj_rev = current_rev + 1
         updated = copy.deepcopy(existing)
@@ -275,6 +281,27 @@ class InMemoryRoomState:
         count, rev = self.delete_items([item_id])
         return count > 0, rev
 
+    def delete_bucket(self, bucket_id: str) -> list[str] | None:
+        """Delete the bucket and its current contents, or replay the previous result."""
+        bucket = self.objects.get(bucket_id)
+        if bucket is None:
+            previous = self.deleted_objects.get(bucket_id, {})
+            if previous.get("kind") == "bucket":
+                return list(previous.get("_deletedBucketIds", []))
+            return None
+        if bucket.get("kind") != "bucket":
+            return None
+
+        ids = [bucket_id] + [
+            obj_id for obj_id, obj in self.objects.items()
+            if obj.get("kind") != "bucket" and obj.get("bucketId") == bucket_id
+        ]
+        self.delete_items(ids)
+        self.deleted_objects[bucket_id]["_deletedBucketIds"] = ids
+        for obj_id in ids:
+            self._pending.upserted_objects[obj_id] = copy.deepcopy(self.deleted_objects[obj_id])
+        return ids
+
     def restore_items(self, item_ids: list[str]) -> tuple[list[str], int]:
         """Un-delete soft-deleted objects or strokes by ID and bump their rev."""
         self.rev += 1
@@ -283,6 +310,7 @@ class InMemoryRoomState:
         for item_id in item_ids:
             if item_id in self.deleted_objects and item_id not in self.objects:
                 obj = self.deleted_objects.pop(item_id)
+                obj.pop("_deletedBucketIds", None)
                 obj["rev"] = int(obj.get("rev", 1)) + 1
                 self.objects[item_id] = obj
                 self._pending.deleted_object_ids.discard(item_id)
@@ -439,12 +467,17 @@ class InMemoryRoomState:
     def requeue_pending(self, failed: PendingChanges) -> None:
         """Merge a failed flush back into _pending without dropping newer mutations."""
         self._pending.dirty_room_meta = self._pending.dirty_room_meta or failed.dirty_room_meta
-        for obj_id, obj_val in failed.upserted_objects.items():
-            if obj_id not in self._pending.upserted_objects and obj_id not in self._pending.deleted_object_ids:
-                self._pending.upserted_objects[obj_id] = obj_val
-        for del_id in failed.deleted_object_ids:
-            if del_id not in self._pending.upserted_objects:
-                self._pending.deleted_object_ids.add(del_id)
+        for obj_id in failed.upserted_objects.keys() | failed.deleted_object_ids | failed.restored_object_ids:
+            active_obj = self.objects.get(obj_id)
+            obj = active_obj or self.deleted_objects.get(obj_id)
+            if obj is None:
+                continue
+            self._pending.upserted_objects[obj_id] = copy.deepcopy(obj)
+            self._pending.restored_object_ids.discard(obj_id)
+            if active_obj:
+                self._pending.deleted_object_ids.discard(obj_id)
+            else:
+                self._pending.deleted_object_ids.add(obj_id)
         for stroke_id in failed.added_strokes.keys() | failed.soft_deleted_stroke_ids | failed.restored_stroke_ids:
             active = self.strokes.get(stroke_id)
             stroke = active or self.deleted_strokes.get(stroke_id)
@@ -798,7 +831,9 @@ class RoomConnectionManager:
             v2_log(logger, logging.INFO, room_id, role, "Connected (room_size=%d)", len(self._rooms[room_id]))
             return conn
 
-    async def disconnect(self, room_id: str, role: str, conn: SessionConnection | None = None) -> None:
+    async def disconnect(
+        self, room_id: str, role: str, conn: SessionConnection | None = None, *, left: bool = False,
+    ) -> None:
         """Remove connection and stop its writer task."""
         target: SessionConnection | None = None
         async with self._lock:
@@ -812,9 +847,15 @@ class RoomConnectionManager:
         if target is not None:
             await target.stop_writer()
             if self.get_conn(room_id, role) is None:
+                payload: dict[str, Any] = {"role": role, "state": PeerState.disconnected.value}
+                state = self._room_states.get(room_id)
+                if role == "learner" and state and state.status == "active" and state.admission_state != "rejected":
+                    payload["displayName"] = state.learner_display_name or "Learner"
+                    if left:
+                        payload["left"] = True
                 await self.send_to_peer(room_id, role, {
                     "v": 1, "type": "peer", "ts": int(time.time() * 1000),
-                    "payload": {"role": role, "state": PeerState.disconnected.value},
+                    "payload": payload,
                 })
 
     def get_conn(self, room_id: str, role: str) -> SessionConnection | None:

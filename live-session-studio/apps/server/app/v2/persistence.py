@@ -214,7 +214,7 @@ async def flush_room_changes(room_id: str, changes: PendingChanges) -> None:
                     existing.rev = int(obj_data["rev"])
                     existing.bucket_id = obj_data.get("bucketId")
                     existing.props = extra_props
-                    existing.deleted = False
+                    existing.deleted = obj_id in changes.deleted_object_ids
                 else:
                     db.add(
                         LSSBoardObject(
@@ -229,7 +229,7 @@ async def flush_room_changes(room_id: str, changes: PendingChanges) -> None:
                             rev=int(obj_data["rev"]),
                             bucket_id=obj_data.get("bucketId"),
                             props=extra_props,
-                            deleted=False,
+                            deleted=obj_id in changes.deleted_object_ids,
                         )
                     )
 

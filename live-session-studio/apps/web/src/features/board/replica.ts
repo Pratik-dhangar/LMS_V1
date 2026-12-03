@@ -312,6 +312,13 @@ export class BoardReplica {
         break;
       }
       case 'restore': {
+        if (msg.payload.objects) {
+          for (const obj of msg.payload.objects) {
+            this.deletedObjects.delete(obj.id);
+            this.objects.set(obj.id, cloneObject(obj));
+          }
+          break;
+        }
         for (const id of msg.payload.ids) {
           const delObj = this.deletedObjects.get(id);
           if (delObj && !this.objects.has(id)) {

@@ -63,8 +63,8 @@ Every message sent or received across the WebSocket connection wraps its payload
 | `stroke_edit` | Trainer $\to$ Server $\to$ Both | Yes | Replaces ink atomically. The server copies each source stroke's style and author and sends the resulting strokes to both participants. | Request `{ removeIds: string[], restoreIds?: string[], fragments?: { sourceId: string, id: string, pts: number[] }[] }`. Broadcast `{ removeIds: string[], strokes: Stroke[] }`. |
 | `object_add` | Client $\to$ Server $\to$ Peer | Yes | Adds a new canvas object | `{ obj: BoardObject }` |
 | `object_update` | Client $\to$ Server $\to$ Peer | Yes | Updates object properties with concurrency check | `{ id: string, rev: number, patch: Record<string, unknown> }` |
-| `object_delete` | Trainer $\to$ Server $\to$ Peer | Yes (Trainer only) | Soft-deletes one or up to 2000 objects/strokes | `{ id: string } \| { ids: string[] }` |
-| `restore` | Trainer $\to$ Server $\to$ Peer | Yes (Trainer only) | Un-deletes strokes or objects by id (max 2000) and bumps rev | `{ ids: string[] }` |
+| `object_delete` | Trainer $\to$ Server $\to$ Peer or both | Yes (Trainer only) | A single bucket ID removes it and all current contents in one operation. Both browsers receive the full list with the bucket ID first. Other deletes accept one or up to 2000 requested IDs. | `{ id: string } \| { ids: string[] }` |
+| `restore` | Trainer $\to$ Server $\to$ Peer or both | Yes (Trainer only) | Un-deletes strokes or objects by ID and bumps rev. `includeObjects` requests canonical restored objects for both browsers, including learners who connected after deletion. | Request `{ ids: string[], includeObjects?: boolean }`. Broadcast `{ ids: string[], objects?: BoardObject[] }`. |
 | `clear` | Trainer $\to$ Server $\to$ Peer | Yes (Trainer only) | Soft-deletes strokes, objects, or all items | `{ scope: "strokes" \| "objects" \| "all" }` |
 | `view_update` | Client $\to$ Server $\to$ Peer | Ephemeral (Last kept) | Synchronizes the author's visible world rectangle with Lamport view clock | `{ cx: number, cy: number, w: number, h: number, vc?: number }` |
 | `tool_access` | Trainer $\to$ Server $\to$ Learner | Yes (Trainer only) | Permissions granted by Trainer to Learner | `{ select: boolean, drag: boolean, draw: boolean, view: boolean }` |
@@ -108,7 +108,7 @@ The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) rel
 | `snapshot` | Server $\to$ Client | Full board state delivered upon room join / reconnect (and after admission) | `{ objects: BoardObject[], strokes: Stroke[], view: ViewRect, toolAccess: ToolAccess, rev: number, ephemeral: Record<string, Record<string, unknown>> }` |
 | `ack` | Server $\to$ Client | Acknowledges receipt and persistence of a mutation | `{ id: string, rev: number }` |
 | `error` | Server $\to$ Client | Error notifications (`ERR_STALE_REVISION`, `ERR_FORBIDDEN`, `ERR_RATE_LIMITED`, `ERR_INVALID_MESSAGE`, `ERR_NOT_ADMITTED`) | `{ code: ErrorCode, message: string, data?: Record<string, unknown> }` |
-| `peer` | Server $\to$ Client | Peer connection and attendance status notifications | `{ role: "trainer" \| "learner", state: "connected" \| "disconnected" \| "waiting" \| "admitted" }` |
+| `peer` | Server $\to$ Client | Peer connection and attendance status notifications. A learner disconnect can include their display name. `left` marks a deliberate departure. | `{ role: "trainer" \| "learner", state: "connected" \| "disconnected" \| "waiting" \| "admitted", displayName?: string, left?: boolean }` |
 
 ### 4.3 WebSocket Close Codes
 - `4401`: Unauthorized (missing, invalid, expired, or wrong-room ticket/token, or rejected learner).

@@ -2,9 +2,13 @@ import type { BoardObject, Stroke } from '@live-session-studio/protocol';
 
 export const HISTORY_MAX_ENTRIES = 100;
 
+type ObjectAddEntry = { kind: 'object_add'; obj: BoardObject; removedIds?: string[] };
+type BucketDeleteEntry = { kind: 'bucket_delete'; id: string; removedIds: string[] };
+
 export type HistoryEntry =
   | { kind: 'stroke_add'; stroke: Stroke }
-  | { kind: 'object_add'; obj: BoardObject }
+  | ObjectAddEntry
+  | BucketDeleteEntry
   | { kind: 'object_delete'; itemKind: 'object'; obj: BoardObject }
   | { kind: 'object_delete'; itemKind: 'stroke'; stroke: Stroke }
   | {
@@ -26,21 +30,37 @@ export type HistoryEntry =
 export class HistoryManager {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
+  private pendingBuckets = new Map<string, ObjectAddEntry | BucketDeleteEntry | null>();
 
   canUndo(): boolean {
-    return this.undoStack.length > 0;
+    return this.getUndoCount() > 0;
   }
 
   canRedo(): boolean {
-    return this.redoStack.length > 0;
+    return this.getRedoCount() > 0;
   }
 
   getUndoCount(): number {
-    return this.undoStack.length;
+    return this.pendingBuckets.size ? 0 : this.undoStack.length;
   }
 
   getRedoCount(): number {
-    return this.redoStack.length;
+    return this.pendingBuckets.size ? 0 : this.redoStack.length;
+  }
+
+  beginBucketDelete(id: string, entry: ObjectAddEntry | BucketDeleteEntry | null = null): boolean {
+    if (this.pendingBuckets.has(id)) return false;
+    this.pendingBuckets.set(id, entry);
+    return true;
+  }
+
+  finishBucketDelete(id: string, removedIds: string[]): void {
+    const entry = this.pendingBuckets.get(id);
+    if (entry === undefined) return;
+    this.pendingBuckets.delete(id);
+    if (!removedIds.length) return;
+    if (entry) entry.removedIds = removedIds;
+    else this.push({ kind: 'bucket_delete', id, removedIds });
   }
 
   push(entry: HistoryEntry): void {
@@ -65,6 +85,7 @@ export class HistoryManager {
   }
 
   popUndo(): HistoryEntry | null {
+    if (!this.canUndo()) return null;
     const entry = this.undoStack.pop() ?? null;
     if (entry) {
       this.redoStack.push(entry);
@@ -73,6 +94,7 @@ export class HistoryManager {
   }
 
   popRedo(): HistoryEntry | null {
+    if (!this.canRedo()) return null;
     const entry = this.redoStack.pop() ?? null;
     if (entry) {
       this.undoStack.push(entry);
@@ -83,5 +105,6 @@ export class HistoryManager {
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];
+    this.pendingBuckets.clear();
   }
 }

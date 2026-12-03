@@ -131,11 +131,13 @@ export const ObjectUpdatePayloadSchema = z.object({
 
 export const ObjectDeletePayloadSchema = z.union([
   z.object({ id: z.string().min(1) }).strict(),
-  z.object({ ids: z.array(z.string().min(1)).min(1).max(2000) }).strict(),
+  z.object({ ids: z.array(z.string().min(1)).min(1) }).strict(),
 ]);
 
 export const RestorePayloadSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(2000),
+  objects: z.array(BoardObjectSchema).optional(),
+  includeObjects: z.boolean().optional(),
 });
 
 export const ClearPayloadSchema = z.object({
@@ -182,6 +184,8 @@ export const ErrorPayloadSchema = z.object({
 export const PeerPayloadSchema = z.object({
   role: RoleSchema,
   state: PeerStateSchema,
+  displayName: z.string().min(1).max(100).optional(),
+  left: z.boolean().optional(),
 });
 
 export const MessageTypeSchema = z.enum([

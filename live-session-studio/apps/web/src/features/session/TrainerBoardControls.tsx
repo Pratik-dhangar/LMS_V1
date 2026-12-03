@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { Frame, Minus, Plus } from 'lucide-react';
 import { Button, IconButton } from '../../ui/primitives';
-import { deleteBucketWithRelease, performRedo, performUndo, sendObjectDelete } from '../board/boardActions';
+import { performRedo, performUndo, sendObjectDelete } from '../board/boardActions';
 import { computeStrokeBounds, type BBox } from '../board/camera';
 import type { BoardState, BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
@@ -15,10 +15,10 @@ export function publish(rt: SessionRuntime, topic: string, data: Record<string, 
 
 export function removeSelection(rt: SessionRuntime) {
   const board = rt.boardStore.getState();
-  for (const id of board.selectedIds) {
-    const object = board.replica.getObject(id);
-    if (object?.kind === 'bucket') deleteBucketWithRelease(rt.boardStore, object, rt.send);
-    else sendObjectDelete(rt.boardStore, id, rt.send);
+  const selected = new Set(board.selectedIds);
+  for (const id of selected) {
+    const bucketId = board.replica.getObject(id)?.bucketId;
+    if (!bucketId || !selected.has(bucketId)) sendObjectDelete(rt.boardStore, id, rt.send);
   }
 }
 

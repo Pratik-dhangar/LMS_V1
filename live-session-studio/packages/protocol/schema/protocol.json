@@ -689,7 +689,12 @@
           },
           "minItems": 1,
           "maxItems": 2000
-        }
+        },
+        "objects": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/BoardObject" }
+        },
+        "includeObjects": { "type": "boolean" }
       },
       "required": [
         "ids"
@@ -861,7 +866,9 @@
         },
         "state": {
           "$ref": "#/definitions/PeerState"
-        }
+        },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "left": { "type": "boolean" }
       },
       "required": [
         "role",

@@ -60,6 +60,17 @@ test('streams both cameras, announces mute, and reconnects media after a server-
     await expect.poll(() => icePaths.length, { timeout: 15000 }).toBeGreaterThanOrEqual(4);
     await Promise.all([trainerRemote, learnerRemote].map((video) => expect.poll(() => videoWidth(video), { timeout: 15000 }).toBeGreaterThan(0)));
     expect(new Set(icePaths)).toEqual(new Set(['/api/v2/ice-servers']));
+    const departure = trainerPage.getByRole('alert').filter({ hasText: 'Learner left the session' });
+    await expect(departure).toHaveCount(0);
+
+    await trainerPage.getByRole('button', { name: 'Expand learner video' }).click();
+    await expect(trainerPage.getByTestId('expanded-video-tile')).toBeVisible();
+    await learnerPage.getByRole('button', { name: 'Leave', exact: true }).click();
+    await learnerPage.getByRole('dialog').getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(trainerRemote).toHaveCount(0);
+    await expect(trainerPage.getByTestId('expanded-video-tile')).toHaveCount(0);
+    await expect(trainerPage.getByTestId('trainer-self-video-tile')).toBeVisible();
+    await expect(departure).toBeVisible();
   } finally {
     await learner.close();
     await trainer.close();
