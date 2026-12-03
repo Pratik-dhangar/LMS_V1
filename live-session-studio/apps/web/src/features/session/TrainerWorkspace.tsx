@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { useStore } from 'zustand';
-import { ChevronDown, ChevronUp, GripVertical, Hourglass, LayoutGrid, Lock, PanelTop, Power, Unlock, Video, VideoOff } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, Hourglass, LayoutGrid, Lock, Power, Unlock, Video, VideoOff } from 'lucide-react';
 import type { BucketObj } from '@live-session-studio/protocol';
 import { Button, Dialog, IconButton, Pill } from '../../ui/primitives';
 import { ThemeButton } from '../../ui/ThemeProvider';
@@ -50,10 +50,12 @@ function SessionClock({ createdAt }: { createdAt: number }) {
   return <Pill><span className="session-live-dot" />{copy.live} · <span className="tabular-nums" ref={stamp} /></Pill>;
 }
 
-function TrainerVideo({ learnerName, live, media }: { learnerName: string; live: boolean; media: SessionMedia }) {
+function TrainerVideo({ learnerName, live, media, cardRef }: {
+  learnerName: string; live: boolean; media: SessionMedia; cardRef: Ref<HTMLDivElement>;
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const [selfView, showSelfView] = useState(true);
-  return <SnapCard className={`trainer-video ${collapsed ? 'collapsed' : ''}`} testId="trainer-video-card">
+  return <SnapCard cardRef={cardRef} className={`trainer-video ${collapsed ? 'collapsed' : ''}`} testId="trainer-video-card">
     <div className="trainer-video-header">
       <GripVertical size={16} aria-hidden />
       <span className="session-live-dot" data-live={live} />
@@ -76,8 +78,8 @@ function TrainerVideo({ learnerName, live, media }: { learnerName: string; live:
 export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, peerState, learnerWaiting, onAdmit, onReject, onEnd }: Props) {
   const [startedAt, setStartedAt] = useState(Date.now);
   const [learnerName, setLearnerName] = useState<string>(copy.learner);
-  const [showFrame, setShowFrame] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
+  const videoCard = useRef<HTMLDivElement>(null);
   const bucketSeq = useRef(0);
   const freeze = useStore(rt.boardStore, (state) => state.ephemeralState.freeze?.frozen === true);
   const wait = useStore(rt.boardStore, (state) => state.ephemeralState.wait?.on === true);
@@ -98,10 +100,12 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
     const state = rt.boardStore.getState();
     const view = toView(state.camera, state.viewport.width, state.viewport.height);
     const buckets = state.objects.filter((object): object is BucketObj => object.kind === 'bucket');
-    const insetX = Math.min(view.w * 0.25, 190 / state.camera.scale);
+    const video = videoCard.current;
+    const leftInset = video?.dataset['corner']?.endsWith('left') ? video.offsetWidth + 36 : 36;
+    const insetX = Math.min(view.w * 0.36, leftInset / state.camera.scale);
     const insetY = Math.min(view.h * 0.2, 60 / state.camera.scale);
-    const w = Math.max(BUCKET_DEFAULT_WIDTH, Math.ceil(224 / state.camera.scale));
-    const h = Math.max(BUCKET_DEFAULT_HEIGHT, Math.ceil(150 / state.camera.scale));
+    const w = BUCKET_DEFAULT_WIDTH / state.camera.scale;
+    const h = BUCKET_DEFAULT_HEIGHT / state.camera.scale;
     const spot = findFirstFreeBucketSpot({ ...view, cx: view.cx + insetX / 2, cy: view.cy + insetY / 2, w: view.w - insetX, h: view.h - insetY }, buckets, w, h);
     const number = ++bucketSeq.current;
     const bucket = sendObjectAdd(rt.boardStore, {
@@ -118,7 +122,6 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
         <SessionClock createdAt={startedAt} />
         <Pill role="status" data-testid="connection-status" data-state={connectionStatus}>{sessionStrings.connection[connectionStatus]}</Pill>
         <div className="session-bar-actions">
-          <IconButton label={showFrame ? copy.hideFrame : copy.showFrame} aria-pressed={showFrame} onClick={() => setShowFrame(!showFrame)}><PanelTop aria-hidden /></IconButton>
           <Button aria-pressed={freeze} onClick={() => publish(rt, 'freeze', { frozen: !freeze })}>
             {freeze ? <Unlock aria-hidden /> : <Lock aria-hidden />}{freeze ? copy.unfreeze : copy.freeze}
           </Button>
@@ -129,13 +132,13 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
       </header>
       <div className="session-stage">
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
-          className="session-canvas" showLearnerOverlay={showFrame} showWorldGrid={false} />
-        <TrainerVideo learnerName={learnerName} live={peerState === 'connected' || peerState === 'admitted'} media={media} />
+          className="session-canvas" showWorldGrid={false} />
+        <TrainerVideo cardRef={videoCard} learnerName={learnerName} live={peerState === 'connected' || peerState === 'admitted'} media={media} />
         <TrainerPanels rt={rt} />
         <TrainerDock rt={rt} addBucket={addBucket} devices={media.devices} />
         <ZoomControls rt={rt} />
         <MediaDiagnostics peer={media.peer} />
-        <SharedWidgets rt={rt} trainer />
+        <SharedWidgets rt={rt} trainer videoCard={videoCard} />
       </div>
       <Dialog open={learnerWaiting} title={copy.waiting} description={copy.admitDescription}>
         <div className="session-dialog-actions" data-testid="admit-modal">

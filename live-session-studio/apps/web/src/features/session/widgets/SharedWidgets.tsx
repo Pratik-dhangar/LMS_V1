@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import { Circle, Lightbulb, Pause, Play, RotateCcw, Smile, Star, Timer, X } from 'lucide-react';
 import { Button, IconButton, Toggle } from '../../../ui/primitives';
@@ -7,6 +7,7 @@ import type { SessionRuntime } from '../RoomPages';
 import { publish } from '../TrainerBoardControls';
 import { calculatorKeys, pressCalculatorKey, readCalculator } from './calculator';
 import { playStickerPop, useBoardMusic } from './boardAudio';
+import { FloatingCalculator } from './FloatingCalculator';
 import { praise, widgetCopy as copy } from './widgetsStrings';
 import './widgets.css';
 
@@ -19,10 +20,12 @@ const stickerColors = { bubbles: '#38bdf8', smileys: '#f59e0b', stars: '#eab308'
 const balloonColors = ['#ef4444', '#a855f7', '#0284c7', '#e77814', '#1ca663'];
 type Sticker = { id: string; kind: keyof typeof stickerIcons; left: number; delay: number; color: string };
 
-export function SharedWidgets({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
+export function SharedWidgets({ rt, trainer, videoCard }: {
+  rt: SessionRuntime; trainer: boolean; videoCard: RefObject<HTMLDivElement | null>;
+}) {
   return <>
     <Stopwatch rt={rt} trainer={trainer} />
-    <Calculator rt={rt} trainer={trainer} />
+    <Calculator rt={rt} trainer={trainer} videoCard={videoCard} />
     <Meters rt={rt} />
     <Stickers rt={rt} trainer={trainer} />
     {!trainer && <><LearnerMusic rt={rt} /><PraiseBanner rt={rt} /></>}
@@ -69,7 +72,9 @@ function editCalculator(rt: SessionRuntime, key: string) {
   if (next !== decoded) publish(rt, 'calculator', { ...previous, ...next });
 }
 
-function Calculator({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
+function Calculator({ rt, trainer, videoCard }: {
+  rt: SessionRuntime; trainer: boolean; videoCard: RefObject<HTMLDivElement | null>;
+}) {
   const data = useStore(rt.boardStore, (s) => s.ephemeralState.calculator);
   const state = readCalculator(data);
   const allowed = data?.allowed === true;
@@ -83,20 +88,21 @@ function Calculator({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
   }, [rt, trainer]);
 
   if (data?.isOpen !== true) return null;
-  return <section className="widget-calculator" aria-label={copy.calculator}>
-    <header><strong>{copy.calculator}</strong>{trainer && <IconButton label={copy.close} onClick={() => publish(rt, 'calculator', { ...data, isOpen: false, allowed: false })}><X aria-hidden /></IconButton>}</header>
+  return <FloatingCalculator videoCard={videoCard} trainer={trainer}
+    close={trainer ? <IconButton label={copy.close} data-calculator-close
+      onClick={() => publish(rt, 'calculator', { ...data, isOpen: false, allowed: false })}><X aria-hidden /></IconButton> : undefined}>
     <output aria-label={copy.calculatorDisplay} data-testid="shared-calculator-display">{state.display}</output>
     {state.divideByZero && <small role="alert">{copy.divide}</small>}
-    {trainer && <div className="session-pop-row"><span>{copy.calculatorAccess}</span><Toggle label={copy.calculatorAccess} checked={allowed}
-      onCheckedChange={(value) => publish(rt, 'calculator', { ...data, allowed: value })} /></div>}
     <div className="calculator-keys">
       {calculatorKeys.map((key) => <Button key={key} disabled={!trainer && !allowed} onClick={() => {
         if (trainer) editCalculator(rt, key);
         else if (allowed) publish(rt, 'calc_op', { key, display: state.display });
       }}>{key}</Button>)}
     </div>
+    {trainer && <div className="session-pop-row"><span>{copy.calculatorAccess}</span><Toggle label={copy.calculatorAccess} checked={allowed}
+      onCheckedChange={(value) => publish(rt, 'calculator', { ...data, allowed: value })} /></div>}
     {state.history.length > 0 && <small>{state.history.at(-1)}</small>}
-  </section>;
+  </FloatingCalculator>;
 }
 
 function Meters({ rt }: { rt: SessionRuntime }) {

@@ -4,8 +4,6 @@ export const trainerStrings = {
   you: 'You',
   trainerDevice: 'Trainer view needs a tablet or desktop',
   trainerDeviceDescription: 'Use a tablet or desktop with a wider screen.',
-  showFrame: 'Show learner frame',
-  hideFrame: 'Hide learner frame',
   freeze: 'Freeze',
   unfreeze: 'Unfreeze',
   wait: 'Wait',

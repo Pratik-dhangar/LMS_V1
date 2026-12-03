@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createRoomAndPair } from './helpers';
+import { authenticateContext, createRoomAndPair } from './helpers';
 
 const viewports = [
   { width: 1440, height: 900 }, { width: 1024, height: 768 },
@@ -18,6 +18,7 @@ for (const viewport of viewports) {
       const page = await context.newPage();
       await page.goto(`/session/${roomId}`);
       await expect(page.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
+      await expect(page.getByRole('button', { name: /learner frame/i })).toHaveCount(0);
 
       for (const id of ['pen-style', 'learner-access', 'engage', 'activities', 'bucket', 'clear']) {
         const trigger = page.getByTestId(`${id}-popover`);
@@ -69,3 +70,49 @@ for (const viewport of viewports) {
     }
   });
 }
+
+test('spawns the same visible bucket size at different zooms and keeps labels readable', async ({ browser }) => {
+  test.skip(process.env.TRANSPORT !== 'server', 'Requires the real session server');
+  const { roomId, trainerToken } = await createRoomAndPair();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    await authenticateContext(context, roomId, trainerToken, 'trainer');
+    const page = await context.newPage();
+    await page.goto(`/session/${roomId}`);
+    await expect(page.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
+    const reset = page.getByRole('button', { name: 'Reset zoom to 100 percent' });
+    await reset.click();
+    const spawn = async () => {
+      await page.getByTestId('bucket-popover').click();
+      await page.getByTestId('add-bucket').click();
+      await page.keyboard.press('Escape');
+    };
+    const body = (index: number) => page.locator('.board-bucket').nth(index);
+    const label = (index: number) => body(index).locator('.board-bucket-label');
+    await spawn();
+    await expect(label(0)).toHaveText('Bucket 1');
+    const size = (await body(0).boundingBox())!;
+    const labelHeight = (await label(0).boundingBox())!.height;
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+    await expect(reset).toHaveText('33%');
+    await expect.poll(async () => (await label(0).boundingBox())!.height).toBeCloseTo(labelHeight, 0);
+    await spawn();
+    await expect(label(1)).toHaveText('Bucket 2');
+    const zoomed = (await body(1).boundingBox())!;
+    const video = (await page.getByTestId('trainer-video-card').boundingBox())!;
+    expect(zoomed.x).toBeGreaterThan(video.x + video.width);
+    expect(zoomed.width).toBeCloseTo(size.width, 0);
+    expect(zoomed.height).toBeCloseTo(size.height, 0);
+    expect((await label(1).boundingBox())!.height).toBeCloseTo(labelHeight, 0);
+
+    await reset.click();
+    await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+    await spawn();
+    await expect(label(2)).toHaveText('Bucket 3');
+    const enlarged = (await body(2).boundingBox())!;
+    expect(enlarged.width).toBeCloseTo(size.width, 0);
+    expect(enlarged.height).toBeCloseTo(size.height, 0);
+  } finally {
+    await context.close();
+  }
+});

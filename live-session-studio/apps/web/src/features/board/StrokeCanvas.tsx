@@ -145,6 +145,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
       const objEl = objectLayerRef?.current;
       if (objEl) {
         objEl.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+        objEl.style.setProperty('--board-scale', String(scale));
         objEl.style.setProperty('--board-inverse-scale', String(1 / scale));
       }
 

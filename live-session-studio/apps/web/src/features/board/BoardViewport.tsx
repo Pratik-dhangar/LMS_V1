@@ -1,7 +1,7 @@
 import React from 'react';
 import { Toast } from '../../ui/Toast';
 import type { StoreApi } from 'zustand/vanilla';
-import type { BoardState, ViewportSize } from './boardStore';
+import type { BoardState } from './boardStore';
 import { ObjectLayer } from './ObjectLayer';
 import { StrokeCanvas } from './StrokeCanvas';
 import { usePointerRouter } from './usePointerRouter';
@@ -13,9 +13,7 @@ export interface BoardViewportProps {
   testId?: string;
   viewSync?: ViewSyncController;
   send?: SendRelayFn;
-  showLearnerOverlay?: boolean;
   showWorldGrid?: boolean;
-  learnerViewport?: ViewportSize;
 }
 
 export const BoardViewport: React.FC<BoardViewportProps> = ({
@@ -24,9 +22,7 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
   testId = 'board-viewport',
   viewSync,
   send,
-  showLearnerOverlay = false,
   showWorldGrid = true,
-  learnerViewport,
 }) => {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const objectLayerRef = React.useRef<HTMLDivElement | null>(null);
@@ -61,8 +57,6 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
         store={store}
         layerRef={objectLayerRef}
         send={send}
-        showLearnerOverlay={showLearnerOverlay}
-        learnerViewport={learnerViewport}
       />
       {toast && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-50">

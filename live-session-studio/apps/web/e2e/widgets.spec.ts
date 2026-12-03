@@ -4,7 +4,7 @@ import { authenticateContext, createRoomAndPair } from './helpers';
 test('syncs widgets and restores active state after reconnect', async ({ browser }) => {
   test.skip(process.env.TRANSPORT !== 'server', 'Requires FastAPI and Postgres');
   const room = await createRoomAndPair();
-  const trainer = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
+  const trainer = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const learner = await browser.newContext({ viewport: { width: 844, height: 390 }, reducedMotion: 'reduce' });
   try {
     await authenticateContext(trainer, room.roomId, room.trainerToken, 'trainer');
@@ -78,6 +78,27 @@ test('syncs widgets and restores active state after reconnect', async ({ browser
     await expect(l.getByTestId('shared-stopwatch')).toBeVisible();
     await expect(l.getByTestId('shared-music')).toHaveAttribute('data-track', '2');
     const learnerCalculator = l.getByRole('region', { name: 'Calculator', exact: true });
+    const trainerCalculator = t.getByRole('region', { name: 'Calculator', exact: true });
+    await expect(learnerCalculator).toBeVisible();
+    await expect(trainerCalculator).toBeVisible();
+    const drawerBox = (await learnerCalculator.boundingBox())!;
+    const trainerBox = (await trainerCalculator.boundingBox())!;
+    for (const [page, box] of [[l, drawerBox], [t, trainerBox]] as const) {
+      const video = (await page.getByTestId('trainer-video-card').boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(video.y + video.height + 10);
+    }
+    const equals = (await learnerCalculator.getByRole('button', { name: '=', exact: true }).boundingBox())!;
+    expect(equals.y + equals.height).toBeLessThanOrEqual(drawerBox.y + drawerBox.height);
+    const learnerHandle = learnerCalculator.getByRole('button', { name: 'Move calculator' });
+    const handle = (await learnerHandle.boundingBox())!;
+    await l.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await l.mouse.down();
+    await l.mouse.move(handle.x + handle.width / 2 + 200, handle.y + handle.height / 2 + 20, { steps: 5 });
+    await l.mouse.up();
+    expect((await learnerCalculator.boundingBox())!.x).toBeGreaterThan(drawerBox.x + 150);
+    expect((await trainerCalculator.boundingBox())!.x).toBe(trainerBox.x);
+    await trainerCalculator.getByRole('button', { name: 'Move calculator' }).press('ArrowRight');
+    expect((await trainerCalculator.boundingBox())!.x).toBeGreaterThan(trainerBox.x);
     await expect(learnerCalculator.getByRole('button', { name: '7', exact: true })).toBeDisabled();
     await t.getByRole('switch', { name: 'Learner may use it' }).click();
     for (const key of ['7', '+', '8', '=']) await learnerCalculator.getByRole('button', { name: key, exact: true }).click();

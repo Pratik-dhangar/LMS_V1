@@ -63,6 +63,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   const [leave, setLeave] = useState(false);
   const { mic, camera } = media.devices.enabled;
   const [fullscreen, setFullscreen] = useState(false);
+  const videoCard = useRef<HTMLDivElement>(null);
   const freezePrompted = useRef(false);
   const showToast = useToast();
   const hasFullscreen = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
@@ -120,7 +121,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
         <div className="learner-interactive" inert={blocked}>
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
           className="session-canvas" showWorldGrid={false} />
-        <SnapCard className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
+        <SnapCard cardRef={videoCard} className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
           {minimized && (
             <IconButton label={copy.restoreVideo} onClick={() => setMinimized(false)}><UserRound aria-hidden /></IconButton>
           )}
@@ -142,17 +143,12 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
           {access.draw && <div className="learner-palette" data-testid="learner-palette">
             <IconButton label={copy.pen} aria-pressed={tool === 'pen'} data-testid="tool-pen"
               onClick={() => rt.boardStore.getState().setTool('pen')}><PenLine aria-hidden /></IconButton>
-            <div className="learner-colors-inline">
+            <Popover label={copy.penColor} side="right" open={paletteOpen} onOpenChange={setPaletteOpen} trigger={
+              <IconButton label={copy.penColor} className="session-swatch"
+                style={{ '--swatch': color === 'ink' ? 'var(--studio-ink)' : color } as CSSProperties} />
+            }>
               <Swatches colours={penColours} labels={trainerStrings.colours} value={color} onChange={selectPenColor} />
-            </div>
-            <div className="learner-colors-drawer">
-              <Popover label={copy.penColor} side="right" open={paletteOpen} onOpenChange={setPaletteOpen} trigger={
-                <IconButton label={copy.penColor} className="session-swatch"
-                  style={{ '--swatch': color === 'ink' ? 'var(--studio-ink)' : color } as CSSProperties} />
-              }>
-                <Swatches colours={penColours} labels={trainerStrings.colours} value={color} onChange={selectPenColor} />
-              </Popover>
-            </div>
+            </Popover>
           </div>}
         </div>}
         <div className="learner-control-wrap"><div className="learner-controls" role="group" aria-label={copy.controls}>
@@ -170,7 +166,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
         </div></div>
         <MediaDiagnostics peer={media.peer} />
         <MessageIsland rt={rt} />
-        <SharedWidgets rt={rt} trainer={false} />
+        <SharedWidgets rt={rt} trainer={false} videoCard={videoCard} />
         </div>
         {blocked && <div className="widget-blocking" role="status" data-testid={frozen ? 'freeze-overlay' : 'wait-overlay'} onPointerDown={freezeFullscreen}>
           {frozen ? <Lock aria-hidden /> : <Hourglass aria-hidden />}

@@ -493,8 +493,6 @@ export const HarnessPage: React.FC = () => {
                 viewSync={rt.trainerSync}
                 send={rt.send}
                 testId="desktop-board"
-                showLearnerOverlay
-                learnerViewport={{ width: 844, height: 390 }}
                 className="w-full h-full"
               />
             </div>

@@ -16,13 +16,22 @@
 .widget-stopwatch, .widget-calculator, .widget-meters { position: absolute; z-index: 12; right: var(--stage-gutter); background: var(--studio-surface); color: var(--studio-ink); border: 1px solid var(--studio-line); box-shadow: var(--studio-shadow); border-radius: 12px; }
 .widget-stopwatch { bottom: max(66px, calc(52px + env(safe-area-inset-bottom))); display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-variant-numeric: tabular-nums; font-weight: 700; }
 .widget-stopwatch.trainer { bottom: calc(var(--dock-offset) + 58px); }
-.widget-calculator { display: grid; gap: 6px; top: 135px; left: var(--stage-gutter); right: auto; width: min(245px, calc(100vw - 26px)); max-height: calc(100% - 165px); overflow: auto; padding: 8px; }
-.trainer-workspace .widget-calculator { left: 50%; transform: translateX(-50%); top: 68px; max-height: calc(100% - 165px); }
-.widget-calculator header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.widget-calculator { display: grid; gap: 6px; top: var(--stage-gutter); left: var(--stage-gutter); right: auto; width: min(245px, calc(100% - 26px)); overflow: auto; overscroll-behavior: contain; padding: 8px; }
+.widget-calculator header { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; gap: 6px; touch-action: none; user-select: none; cursor: grab; background: var(--studio-surface); }
+.widget-calculator header:active { cursor: grabbing; }
+.widget-calculator header strong { flex: 1; }
+.widget-calculator header > .ui-icon-button { width: 32px; min-width: 32px; min-height: 32px; padding: 0; }
+.widget-calculator header > .ui-icon-button svg { width: 16px; height: 16px; }
 .widget-calculator output { overflow: hidden; text-overflow: ellipsis; text-align: right; padding: 6px; font-size: 20px; font-variant-numeric: tabular-nums; background: var(--studio-subtle); border-radius: 8px; }
 .widget-calculator small { color: var(--studio-muted); }
 .calculator-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .calculator-keys .ui-button { padding: 0; }
+.widget-calculator[data-compact='true'] { padding: 6px; gap: 4px; }
+.widget-calculator[data-compact='true'] header > .ui-icon-button { min-height: 28px; }
+.widget-calculator[data-compact='true'] output { padding: 3px 6px; font-size: 17px; }
+.widget-calculator[data-compact='true'] .calculator-keys { gap: 3px; }
+.widget-calculator[data-compact='true'] .calculator-keys .ui-button { min-height: 28px; }
+.widget-calculator[data-compact='true'] .session-pop-row { min-height: 34px; }
 .widget-meters { display: flex; align-items: center; gap: 6px; top: 85px; padding: 6px; }
 .widget-meters span { display: flex; align-items: center; gap: 3px; }
 .widget-meters i { background: var(--studio-line); width: 6px; height: 15px; border-radius: 4px; }
@@ -58,7 +67,6 @@
 .widget-praise { position: absolute; z-index: 16; left: 50%; top: 45%; transform: translate(-50%, -50%); border-radius: 22px; display: flex; align-items: center; gap: 10px; color: var(--studio-brand); background: var(--studio-surface); box-shadow: var(--studio-shadow); padding: 14px 24px; font-size: clamp(18px, 4vw, 36px); font-weight: 750; white-space: nowrap; pointer-events: none; }
 @media (max-height: 519px) {
   .message-island { padding: 5px 6px 6px 9px; max-width: calc(100% - 120px); }
-  .widget-calculator { top: 84px; max-height: calc(100% - 138px); }
   .widget-meters { top: 62px; }
 }
 @media (prefers-reduced-motion: reduce) {

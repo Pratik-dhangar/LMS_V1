@@ -1,8 +1,13 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent, type ReactNode, type Ref } from 'react';
 
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
-export function SnapCard({ children, className, testId }: { children: ReactNode; className: string; testId: string }) {
+export function SnapCard({ children, className, testId, cardRef }: {
+  children: ReactNode;
+  className: string;
+  testId: string;
+  cardRef?: Ref<HTMLDivElement>;
+}) {
   const [corner, setCorner] = useState<Corner>('top-left');
   const drag = useRef<{ id: number; x: number; y: number; card: DOMRect; area: DOMRect } | null>(null);
   const position = (event: PointerEvent<HTMLDivElement>, start: NonNullable<typeof drag.current>) => ({
@@ -11,7 +16,7 @@ export function SnapCard({ children, className, testId }: { children: ReactNode;
   });
 
   return (
-    <div className={`session-snap ${className}`} data-corner={corner} data-testid={testId}
+    <div ref={cardRef} className={`session-snap ${className}`} data-corner={corner} data-testid={testId}
       onPointerDown={(event) => {
         if (event.button !== 0 || (event.target as Element).closest('button, input, select, video')) return;
         const node = event.currentTarget;

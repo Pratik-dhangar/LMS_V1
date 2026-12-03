@@ -6,9 +6,8 @@ import './boardObjects.css';
 import type { StoreApi } from 'zustand/vanilla';
 import type { BoardObject, BucketObj, ImageObj, TextObj } from '@live-session-studio/protocol';
 import { deleteBucketWithRelease, sendObjectUpdate } from './boardActions';
-import type { BoardState, ViewportSize } from './boardStore';
+import type { BoardState } from './boardStore';
 import { computeBucketLayout, type BucketItemPlacement } from './bucketLayout';
-import { LearnerFrameOverlay } from './LearnerFrameOverlay';
 import type { SendRelayFn } from './viewSync';
 
 const boardCopy = { bucketName: 'Bucket name', renameBucket: 'Double-click to rename', deleteBucket: 'Delete bucket', resizeBucket: 'Resize bucket', image: 'Board image' };
@@ -17,8 +16,6 @@ export interface ObjectLayerProps {
   store: StoreApi<BoardState>;
   layerRef: React.RefObject<HTMLDivElement | null>;
   send?: SendRelayFn;
-  showLearnerOverlay?: boolean;
-  learnerViewport?: ViewportSize;
 }
 
 interface BucketCardProps {
@@ -169,8 +166,6 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
   store,
   layerRef,
   send,
-  showLearnerOverlay = false,
-  learnerViewport,
 }) => {
   const [objects, setObjects] = React.useState<BoardObject[]>(() => store.getState().objects);
   const [selectedIds, setSelectedIds] = React.useState<string[]>(() => store.getState().selectedIds);
@@ -349,9 +344,6 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
         })}
       </div>
 
-      {showLearnerOverlay && (
-        <LearnerFrameOverlay store={store} learnerViewport={learnerViewport} />
-      )}
     </div>
   );
 };
