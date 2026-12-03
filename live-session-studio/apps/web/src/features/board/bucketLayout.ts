@@ -215,36 +215,15 @@ export function clampBucketResize(
 }
 
 /**
- * Returns the topmost bucket whose rectangle contains (cx, cy), or null.
+ * Chooses the bucket with the most overlap once the item has crossed its edge.
  */
-export function findContainingBucket(
-  cx: number,
-  cy: number,
-  buckets: readonly BucketObj[],
-): BucketObj | null {
-  let match: BucketObj | null = null;
-  for (const b of buckets) {
-    if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) {
-      if (!match || b.z >= match.z) {
-        match = b;
-      }
-    }
-  }
-  return match;
-}
-
 export function findCollectionBucket(
-  pointer: { x: number; y: number },
-  item: { x: number; y: number; w: number; h: number },
+  item: WorldRect,
   buckets: readonly BucketObj[],
 ): BucketObj | null {
-  const underPointer = findContainingBucket(pointer.x, pointer.y, buckets);
-  if (underPointer) return underPointer;
-  const underCenter = findContainingBucket(item.x + item.w / 2, item.y + item.h / 2, buckets);
-  if (underCenter) return underCenter;
-
   let match: BucketObj | null = null;
-  let bestOverlap = 0.15;
+  // Use the smaller footprint so oversized items can still be collected deliberately.
+  let bestOverlap = 0.45;
   for (const bucket of buckets) {
     const width = Math.min(item.x + item.w, bucket.x + bucket.w) - Math.max(item.x, bucket.x);
     const height = Math.min(item.y + item.h, bucket.y + bucket.h) - Math.max(item.y, bucket.y);

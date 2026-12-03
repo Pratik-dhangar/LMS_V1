@@ -235,12 +235,16 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
         expect(bBox).not.toBeNull();
         const sx = objBox!.x + objBox!.width - 4;
         const sy = objBox!.y + objBox!.height / 2;
-        const tx = bBox!.x + 6;
+        const edgeX = bBox!.x + 6;
+        const tx = bBox!.x + bBox!.width / 2 + objBox!.width / 2 - 4;
         const ty = bBox!.y + bBox!.height / 2;
         await learnerPage.mouse.move(sx, sy);
         await learnerPage.mouse.down();
-        await learnerPage.mouse.move(tx, ty, { steps: 5 });
         const id = objTestId.slice('object-'.length);
+        await learnerPage.mouse.move(edgeX, ty, { steps: 5 });
+        const atEdge = (await getLearnerObjects()).find((obj) => obj.id === id)!;
+        expect(atEdge.bucketId ?? null).toBeNull();
+        await learnerPage.mouse.move(tx, ty, { steps: 5 });
         await expect.poll(async () => (await getLearnerObjects()).find((obj) => obj.id === id)?.bucketId).toBe(bucketId);
         await expect.poll(async () => (await getTrainerObjects()).find((obj) => obj.id === id)?.bucketId).toBe(bucketId);
         await learnerPage.mouse.up();

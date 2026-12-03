@@ -16,7 +16,6 @@ import {
   clampBucketResize,
   computeBucketLayout,
   computeReleasedPositions,
-  findContainingBucket,
   findCollectionBucket,
   findFirstFreeBucketSpot,
   rectsOverlap,
@@ -76,12 +75,10 @@ describe('Bucket layout, containment, and overlap prevention', () => {
   it('detects containment and releases items next to deleted bucket', () => {
     const b1 = makeBucket('b1', 100, 100, 200, 200, 1);
     const b2 = makeBucket('b2', 150, 150, 200, 200, 2);
-    expect(findContainingBucket(200, 200, [b1, b2])?.id).toBe('b2');
-    expect(findContainingBucket(110, 110, [b1, b2])?.id).toBe('b1');
-    expect(findContainingBucket(50, 50, [b1, b2])).toBeNull();
-    expect(findCollectionBucket({ x: 104, y: 140 }, { x: 30, y: 120, w: 80, h: 40 }, [b1])?.id).toBe('b1');
-    expect(findCollectionBucket({ x: 60, y: 140 }, { x: 40, y: 120, w: 80, h: 40 }, [b1])?.id).toBe('b1');
-    expect(findCollectionBucket({ x: 60, y: 140 }, { x: 20, y: 120, w: 80, h: 40 }, [b1])).toBeNull();
+    expect(findCollectionBucket({ x: 200, y: 200, w: 30, h: 30 }, [b1, b2])?.id).toBe('b2');
+    expect(findCollectionBucket({ x: 40, y: 120, w: 80, h: 40 }, [b1])).toBeNull();
+    expect(findCollectionBucket({ x: 56, y: 120, w: 80, h: 40 }, [b1])?.id).toBe('b1');
+    expect(findCollectionBucket({ x: 80, y: 80, w: 300, h: 300 }, [b1])?.id).toBe('b1');
 
     const released = computeReleasedPositions(b1, [makeImg('i1'), makeImg('i2')]);
     expect(released[0]!.x).toBeGreaterThan(b1.x + b1.w);

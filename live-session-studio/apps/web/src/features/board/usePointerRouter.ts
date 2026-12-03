@@ -546,7 +546,7 @@ export function usePointerRouter(
         let collectionChanged = false;
         if (drag.kind !== 'bucket') {
           const buckets = state.objects.filter((o): o is BucketObj => o.kind === 'bucket');
-          const target = findCollectionBucket(worldPt, { x: nextX, y: nextY, w: drag.w, h: drag.h }, buckets);
+          const target = findCollectionBucket({ x: nextX, y: nextY, w: drag.w, h: drag.h }, buckets);
           const bucketId = target?.id ?? null;
           collectionChanged = bucketId !== drag.currentBucketId;
           drag.currentBucketId = bucketId;
@@ -670,7 +670,7 @@ export function usePointerRouter(
               const world = screenToWorld(state.camera, point.x, point.y);
               drag.curX = drag.startX + world.x - drag.startWorldX;
               drag.curY = drag.startY + world.y - drag.startWorldY;
-              nextBucketId = findCollectionBucket(world, { x: drag.curX, y: drag.curY, w: drag.w, h: drag.h }, buckets)?.id ?? null;
+              nextBucketId = findCollectionBucket({ x: drag.curX, y: drag.curY, w: drag.w, h: drag.h }, buckets)?.id ?? null;
             }
           }
           const finalPatch: Record<string, unknown> = {
