@@ -52,11 +52,13 @@ test('a learner can join by code, leave and return, and receive placed images', 
     await learnerPage.getByLabel('Your name').fill('Morgan');
     await learnerPage.getByRole('button', { name: 'Join room' }).click();
     await expect(learnerPage.getByTestId('learner-waiting-screen')).toBeVisible();
+    await expect(trainerPage.getByRole('dialog', { name: 'Morgan', exact: true })).toBeVisible();
     await expect(learnerPage.getByTestId('session-board')).toHaveCount(0);
     await learnerPage.getByRole('button', { name: 'Leave waiting room' }).click();
     await expect(learnerPage).toHaveURL(/\/join$/);
     await learnerPage.getByRole('button', { name: 'Rejoin session' }).click();
     await expect(learnerPage.getByTestId('learner-waiting-screen')).toBeVisible();
+    await expect(trainerPage.getByRole('dialog', { name: 'Morgan', exact: true })).toBeVisible();
     await trainerPage.getByTestId('admit-btn').click();
     await expect(learnerPage.getByTestId('session-board')).toBeVisible();
     await expect(learnerPage.getByAltText('circle.png')).toBeVisible();

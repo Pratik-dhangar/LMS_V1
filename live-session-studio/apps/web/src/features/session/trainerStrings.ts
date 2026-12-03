@@ -12,7 +12,6 @@ export const trainerStrings = {
   confirmEnd: 'End this session?',
   endDescription: 'The board will close for both participants.',
   cancel: 'Cancel',
-  waiting: 'Learner waiting',
   admitDescription: 'Let the learner enter the board.',
   admit: 'Admit',
   reject: 'Reject',

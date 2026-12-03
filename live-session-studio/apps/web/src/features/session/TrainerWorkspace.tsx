@@ -140,7 +140,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
         <MediaDiagnostics peer={media.peer} />
         <SharedWidgets rt={rt} trainer videoCard={videoCard} />
       </div>
-      <Dialog open={learnerWaiting} title={copy.waiting} description={copy.admitDescription}>
+      <Dialog open={learnerWaiting} title={learnerName} description={copy.admitDescription} contentClassName="session-admit-dialog">
         <div className="session-dialog-actions" data-testid="admit-modal">
           <Button data-testid="reject-btn" onClick={() => void onReject()}>{copy.reject}</Button>
           <Button variant="primary" data-testid="admit-btn" onClick={() => void onAdmit()}>{copy.admit}</Button>
