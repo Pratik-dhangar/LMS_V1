@@ -47,8 +47,8 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
   const [bucketColor, setBucketColor] = useState(bucketColours[0]!);
   const [clearOpen, setClearOpen] = useState(false);
   const { mic, camera } = devices.enabled;
-  const [track, setTrack] = useState('1');
-  const [volume, setVolume] = useState(0.35);
+  const track = typeof music?.track === 'string' ? music.track : '1';
+  const volume = typeof music?.volume === 'number' ? music.volume : 0.35;
   const board = rt.boardStore.getState;
 
   useLayoutEffect(() => {
@@ -107,24 +107,24 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
           </div>
         </Group>
         <Group label={copy.activities} icon={<LayoutGrid aria-hidden />} testId="activities-popover">
-          <ToggleRow label={copy.stopwatch} checked={stopwatch?.isRunning === true} onChange={() => {
-            const running = stopwatch?.isRunning === true;
+          <ToggleRow label={copy.stopwatch} checked={Boolean(stopwatch && stopwatch.open !== false)} onChange={() => {
+            const open = !stopwatch || stopwatch.open === false;
             const elapsed = typeof stopwatch?.elapsedMs === 'number' ? stopwatch.elapsedMs : 0;
             const delta = typeof stopwatch?.startedAt === 'number' ? Date.now() - stopwatch.startedAt : 0;
-            publish(rt, 'stopwatch', { isRunning: !running, elapsedMs: elapsed + (running ? Math.max(0, delta) : 0), startedAt: running ? null : Date.now() });
+            publish(rt, 'stopwatch', { open, isRunning: false, elapsedMs: open ? elapsed : elapsed + Math.max(0, delta), startedAt: null });
           }} />
           <ToggleRow label={copy.music} checked={musicPlaying} onChange={() => musicPlaying ? publish(rt, 'music', { action: 'stop', track, volume }) : setMusic(track, volume)} />
           <label className="session-pop-row">{copy.track}<select value={track} onChange={(event) => {
-            setTrack(event.target.value);
             if (musicPlaying) setMusic(event.target.value, volume);
+            else publish(rt, 'music', { action: 'stop', track: event.target.value, volume });
           }}>{copy.tracks.map((name, index) => <option key={name} value={String(index + 1)}>{name}</option>)}</select></label>
           <label className="session-pop-row">{copy.volume}<input type="range" min="0" max="1" step="0.05" value={volume}
             onChange={(event) => {
-              setVolume(event.target.valueAsNumber);
               if (musicPlaying) setMusic(track, event.target.valueAsNumber);
+              else publish(rt, 'music', { action: 'stop', track, volume: event.target.valueAsNumber });
             }} /></label>
           <ToggleRow label={copy.calculator} checked={calculator?.isOpen === true} onChange={() => publish(rt, 'calculator', {
-            isOpen: calculator?.isOpen !== true, display: calculator?.display ?? '0', allowed: calculator?.allowed ?? false,
+            ...calculator, isOpen: calculator?.isOpen !== true, display: calculator?.display ?? '0', allowed: false,
           })} />
         </Group>
         <Group label={copy.bucket} icon={<Package aria-hidden />} testId="bucket-popover">

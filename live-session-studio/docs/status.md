@@ -43,3 +43,9 @@ Checks passed for protocol Vitest (19), web Vitest (38), pytest (67), and real-s
 Added real device capture, microphone and camera switching, mirrored trainer preview, remote video and track indicators, and query-gated diagnostics. The trainer offers after the learner is admitted and connected. Both peers fetch ICE configuration for each new connection and queue ICE until the remote description is ready. Socket reconnect rebuilds the media connection. Removed the legacy unauthenticated ICE alias.
 
 Checks passed for protocol Vitest (19), web Vitest (45), pytest (67), and real-server Playwright (25). Chromium fake cameras produced remote frames on both sides, the mute indicator updated, and video resumed after an authenticated test fixture closed the learner socket. The active-source TURN scan, typecheck, lint, Ruff, and mypy passed. A real TURN relay and physical device testing remain open.
+
+## WP5 — Shared widgets
+
+Synchronized the learner message island, live and submitted answers, freeze and wait overlays, stopwatch, background music, calculator, stickers, praise, and meters. Room snapshots preserve widget state and cache each board video’s media state by object ID. The trainer computes calculator results. Learner key input is gated by the trainer’s permission.
+
+Checks passed for protocol Vitest (19), web Vitest (48), pytest (67), and real-server Playwright (26). The browser exercised automatic prompt dismissal, pinning, question reopen and submission, shared controls, and snapshot restoration with both overlays active. The TURN scan, typecheck, lint, Ruff, and mypy passed.

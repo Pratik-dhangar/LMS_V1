@@ -76,6 +76,8 @@ SNAPSHOT_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
     "calculator",
     "music",
     "qa_open",
+    "prompt_meter",
+    "reinforcement",
 })
 
 RTC_MAX_PAYLOAD_BYTES = 16 * 1024
@@ -147,6 +149,12 @@ class InMemoryRoomState:
         """Update in-memory last-known ephemeral state for snapshot restoration (never persisted to DB)."""
         if topic in SNAPSHOT_EPHEMERAL_TOPICS:
             self.ephemeral_state[topic] = copy.deepcopy(data)
+        elif topic == "media_state":
+            object_id = data.get("id")
+            if isinstance(object_id, str) and 0 < len(object_id) <= 100:
+                key = f"media_state:{object_id}"
+                if key in self.ephemeral_state or len(self.ephemeral_state) < 500:
+                    self.ephemeral_state[key] = copy.deepcopy(data)
         elif topic == "qa_close":
             open_qa = self.ephemeral_state.get("qa_open")
             if open_qa is not None and (

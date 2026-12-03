@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import {
-  Hand, LogOut, Maximize, Mic, MicOff, Minimize, Minus, MousePointer2, PenLine, RotateCw, UserRound, Video, VideoOff,
+  Hand, Hourglass, Lock, LogOut, Maximize, Mic, MicOff, Minimize, Minus, MousePointer2, PenLine, RotateCw, UserRound, Video, VideoOff,
 } from 'lucide-react';
 import { Button, Dialog, IconButton, Pill } from '../../ui/primitives';
 import { ThemeButton } from '../../ui/ThemeProvider';
@@ -15,6 +15,9 @@ import { SnapCard } from './SnapCard';
 import { penColours, Swatches } from './TrainerBoardControls';
 import { trainerStrings } from './trainerStrings';
 import type { TransportStatus } from './transport';
+import { MessageIsland } from './widgets/MessageIsland';
+import { SharedWidgets } from './widgets/SharedWidgets';
+import { widgetCopy } from './widgets/widgetsStrings';
 import './sessionWorkspace.css';
 
 const copy = {
@@ -46,16 +49,23 @@ export function LearnerWorkspace({ rt, connectionStatus, media }: { rt: SessionR
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const color = useStore(rt.boardStore, (state) => state.penColor);
   const movedAway = useStore(rt.boardStore, (state) => state.learnerMovedAway);
+  const frozen = useStore(rt.boardStore, (state) => state.ephemeralState.freeze?.frozen === true);
+  const waiting = useStore(rt.boardStore, (state) => state.ephemeralState.wait?.on === true);
+  const blocked = frozen || waiting;
   const [minimized, setMinimized] = useState(false);
   const [leave, setLeave] = useState(false);
   const { mic, camera } = media.devices.enabled;
   const [fullscreen, setFullscreen] = useState(false);
+  const freezePrompted = useRef(false);
   const showToast = useToast();
   const hasFullscreen = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
 
   useEffect(() => {
     if ((tool === 'pen' && !access.draw) || (tool === 'hand' && !access.view)) rt.boardStore.getState().setTool('select');
   }, [rt, access, tool]);
+
+  useEffect(() => { if (blocked) setLeave(false); }, [blocked]);
+  useEffect(() => { if (!frozen) freezePrompted.current = false; }, [frozen]);
 
   useEffect(() => {
     const report = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -73,15 +83,22 @@ export function LearnerWorkspace({ rt, connectionStatus, media }: { rt: SessionR
     }
   };
 
+  const freezeFullscreen = () => {
+    if (!frozen || !hasFullscreen || freezePrompted.current || document.fullscreenElement) return;
+    freezePrompted.current = true;
+    void toggleFullscreen();
+  };
+
   return <>
     <main className="learner-rotate" data-testid="rotate-screen"><RotateCw aria-hidden /><h1>{copy.rotate}</h1><p>{copy.landscape}</p></main>
     <div className="session-workspace learner-workspace">
-      <header className="session-bar learner-bar">
+      <header className="session-bar learner-bar" inert={blocked}>
         <strong>{sessionStrings.studio}</strong>
         <Pill role="status" data-testid="connection-status" data-state={connectionStatus}>{sessionStrings.connection[connectionStatus]}</Pill>
         <div className="session-bar-actions"><ThemeButton /></div>
       </header>
       <main className="session-stage learner-stage">
+        <div className="learner-interactive" inert={blocked}>
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
           className="session-canvas" showWorldGrid={false} />
         <SnapCard className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
@@ -123,6 +140,15 @@ export function LearnerWorkspace({ rt, connectionStatus, media }: { rt: SessionR
           <Button onClick={() => setLeave(true)}><LogOut aria-hidden />{copy.leave}</Button>
         </div></div>
         <MediaDiagnostics peer={media.peer} />
+        <MessageIsland rt={rt} />
+        <SharedWidgets rt={rt} trainer={false} />
+        </div>
+        {blocked && <div className="widget-blocking" role="status" data-testid={frozen ? 'freeze-overlay' : 'wait-overlay'} onPointerDown={freezeFullscreen}>
+          {frozen ? <Lock aria-hidden /> : <Hourglass aria-hidden />}
+          <strong>{frozen ? widgetCopy.freeze : widgetCopy.wait}</strong>
+          {frozen && <p>{widgetCopy.freezeDetail}</p>}
+          {frozen && hasFullscreen && !fullscreen && <Button onClick={freezeFullscreen}>{widgetCopy.fullscreen}</Button>}
+        </div>}
       </main>
       <Dialog title={copy.confirmLeave} description={copy.leaveDescription} open={leave} onOpenChange={setLeave}>
         <div className="session-dialog-actions">

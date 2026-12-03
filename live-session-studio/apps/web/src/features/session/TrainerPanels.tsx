@@ -8,6 +8,7 @@ import { toView } from '../board/camera';
 import type { SessionRuntime } from './RoomPages';
 import { publish } from './TrainerBoardControls';
 import { trainerStrings as copy } from './trainerStrings';
+import { widgetCopy } from './widgets/widgetsStrings';
 
 const panels = { content: FolderOpen, prompt: MessageSquare, notes: FileText };
 type Panel = keyof typeof panels;
@@ -24,8 +25,23 @@ export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
   const [query, setQuery] = useState('');
   const [prompt, setPrompt] = useState('');
   const [notes, setNotes] = useState('');
-  const [meters, setMeters] = useState(false);
-  const liveAnswer = useStore(rt.boardStore, (state) => state.ephemeralState.qa_answer?.text);
+  const question = useStore(rt.boardStore, (s) => s.ephemeralState.qa_open);
+  const answer = useStore(rt.boardStore, (s) => s.ephemeralState.qa_answer);
+  const submitted = useStore(rt.boardStore, (s) => !!s.ephemeralState.qa_open && s.ephemeralState.qa_submit?.id === s.ephemeralState.qa_open.id);
+  const promptMeter = useStore(rt.boardStore, (s) => s.ephemeralState.prompt_meter);
+  const reinforcement = useStore(rt.boardStore, (s) => s.ephemeralState.reinforcement);
+  const meters = reinforcement?.visible === true;
+  const liveAnswer = answer?.id === question?.id ? answer?.text : undefined;
+  const selectedBucketColor = useStore(rt.boardStore, (state) => {
+    const selected = state.objects.find((item) => item.id === state.selectedIds[0]);
+    return selected?.kind === 'bucket' ? selected.color : undefined;
+  });
+
+  useEffect(() => {
+    if (meters && selectedBucketColor && reinforcement?.color !== selectedBucketColor) {
+      publish(rt, 'reinforcement', { ...reinforcement, color: selectedBucketColor });
+    }
+  }, [meters, reinforcement, rt, selectedBucketColor]);
 
   useEffect(() => {
     if (!active) return;
@@ -51,7 +67,7 @@ export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
     const text = prompt.trim();
     if (!text) return;
     if (question) publish(rt, 'qa_open', { id: crypto.randomUUID(), question: text });
-    else publish(rt, 'prompt', { text });
+    else publish(rt, 'prompt', { text, id: crypto.randomUUID() });
     setPrompt('');
   };
 
@@ -80,11 +96,24 @@ export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
           <textarea className="session-input" value={prompt} aria-label={copy.promptPlaceholder} placeholder={copy.promptPlaceholder} onChange={(event) => setPrompt(event.target.value)} />
           <div className="session-panel-actions"><Button variant="primary" disabled={!prompt.trim()} onClick={() => sendPrompt(false)}>{copy.sendPrompt}</Button>
             <Button disabled={!prompt.trim()} onClick={() => sendPrompt(true)}>{copy.sendQuestion}</Button></div>
-          <p>{copy.liveAnswer}</p><output className="session-input">{typeof liveAnswer === 'string' && liveAnswer ? liveAnswer : '—'}</output>
+          <p>{copy.liveAnswer}</p><output data-testid="learner-answer" className="session-input">{typeof liveAnswer === 'string' && liveAnswer ? liveAnswer : '—'}</output>
+          {submitted && <p role="status">{widgetCopy.submitted}</p>}
+          {question && <Button onClick={() => publish(rt, 'qa_close', { id: question.id })}>{widgetCopy.closeQuestion}</Button>}
           <div className="session-pop-row"><span>{copy.showMeters}</span><Toggle label={copy.showMeters} checked={meters} onCheckedChange={(value) => {
-            setMeters(value);
-            publish(rt, 'reinforcement', { value: 0, visible: value });
+            const board = rt.boardStore.getState();
+            const bucket = board.objects.find((object) => object.kind === 'bucket' && board.selectedIds.includes(object.id));
+            publish(rt, 'reinforcement', { ...reinforcement, value: reinforcement?.value ?? 0, visible: value, color: bucket?.kind === 'bucket' ? bucket.color : undefined });
           }} /></div>
+          {meters && <>
+            <label className="session-pop-row">{widgetCopy.practice}<input type="range" min="0" max="100" step="20" value={Number(promptMeter?.value ?? 0)}
+              onChange={(event) => publish(rt, 'prompt_meter', { value: event.target.valueAsNumber })} /></label>
+            <label className="session-pop-row">{widgetCopy.reinforcement}<input type="range" min="0" max="100" step="20" value={Number(reinforcement?.value ?? 0)}
+              onChange={(event) => {
+                const board = rt.boardStore.getState();
+                const bucket = board.objects.find((object) => object.kind === 'bucket' && board.selectedIds.includes(object.id));
+                publish(rt, 'reinforcement', { ...reinforcement, value: event.target.valueAsNumber, visible: true, color: bucket?.kind === 'bucket' ? bucket.color : reinforcement?.color });
+              }} /></label>
+          </>}
         </>}
         {active === 'notes' && <textarea className="session-input session-notes" aria-label={copy.notesPlaceholder} placeholder={copy.notesPlaceholder}
           value={notes} onChange={(event) => setNotes(event.target.value)} />}

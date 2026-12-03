@@ -19,6 +19,7 @@ import { TrainerDock } from './TrainerDock';
 import { TrainerPanels } from './TrainerPanels';
 import { trainerStrings as copy } from './trainerStrings';
 import type { TransportStatus } from './transport';
+import { SharedWidgets } from './widgets/SharedWidgets';
 import './sessionWorkspace.css';
 
 type Props = {
@@ -131,6 +132,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
         <TrainerDock rt={rt} addBucket={addBucket} devices={media.devices} />
         <ZoomControls rt={rt} />
         <MediaDiagnostics peer={media.peer} />
+        <SharedWidgets rt={rt} trainer />
       </div>
       <Dialog open={learnerWaiting} title={copy.waiting} description={copy.admitDescription}>
         <div className="session-dialog-actions" data-testid="admit-modal">

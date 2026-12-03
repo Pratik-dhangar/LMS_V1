@@ -226,7 +226,26 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     setSelection: (selectedIds) => set({ selectedIds }),
     setDimmedStrokeIds: (dimmedStrokeIds) => set({ dimmedStrokeIds, dirty: true }),
     setToastMessage: (toastMessage) => set({ toastMessage }),
-    setEphemeral: (topic, data) => set((s) => ({ ephemeralState: { ...s.ephemeralState, [topic]: data } })),
+    setEphemeral: (topic, data) => set((s) => {
+      const next = { ...s.ephemeralState };
+      if (topic === 'qa_close') {
+        if (data.id === next.qa_open?.id || typeof data.id !== 'string') {
+          delete next.qa_open;
+          delete next.qa_answer;
+          delete next.qa_submit;
+        }
+      } else if (topic === 'qa_open') {
+        next.qa_open = data;
+        delete next.prompt;
+        delete next.qa_answer;
+        delete next.qa_submit;
+      } else if (topic === 'media_state' && typeof data.id === 'string') {
+        next[`media_state:${data.id}`] = data;
+      } else {
+        next[topic] = data;
+      }
+      return { ephemeralState: next };
+    }),
     syncHistoryCounts: () =>
       set({
         undoCount: get().history.getUndoCount(),
@@ -391,6 +410,11 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
 
     applyRemoteMessage: (msg) => {
       const state = get();
+      if (msg.type === 'ephemeral') {
+        const { topic, data } = msg.payload;
+        if (topic !== 'view_info' && topic !== 'ping' && topic !== 'pong' && !topic.startsWith('rtc_')) state.setEphemeral(topic, data);
+        return;
+      }
       if (msg.type === 'snapshot') {
         state.loadSnapshot(msg.payload);
         return;

@@ -79,14 +79,14 @@ The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) rel
 | `qa_close` | `trainer` | `{ id: string }` | No | Clears cached `qa_open` |
 | `freeze` | `trainer` | `{ frozen: boolean }` | Yes | |
 | `wait` | `trainer` | `{ on: boolean }` | Yes | |
-| `stopwatch` | `trainer` | `{ isRunning: boolean, elapsedMs: number, startedAt: number \| null }` | Yes | |
+| `stopwatch` | `trainer` | `{ open?: boolean, isRunning: boolean, elapsedMs: number, startedAt: number \| null }` | Yes | |
 | `music` | `trainer` | `{ action: "play" \| "stop" \| "volume", track?: string, volume?: number }` | Yes | |
 | `calculator` | `trainer` | `{ isOpen: boolean, display: string, allowed: boolean }` | Yes | Gates learner `calc_op` |
 | `sticker` | `trainer` | `{ type: "bubbles" \| "smileys" \| "balloons" \| "stars", count: number }` | No | |
 | `reaction` | `trainer` | `{ type: string }` | No | |
-| `prompt_meter` | `trainer` | `{ value: number }` (0..100) | No | |
-| `reinforcement` | `trainer` | `{ value: number, visible: boolean }` (0..100) | No | |
-| `media_state` | `trainer` | `{ id: string, playing: boolean, currentTime: number }` | No | |
+| `prompt_meter` | `trainer` | `{ value: number }` (0..100) | Yes | |
+| `reinforcement` | `trainer` | `{ value: number, visible: boolean, color?: string }` (0..100) | Yes | |
+| `media_state` | `trainer` | `{ id: string, playing: boolean, currentTime: number }` | Yes | Snapshot keys are `media_state:<object ID>` |
 | `media_state_peer` | `trainer`, `learner` | `{ mic: boolean, camera: boolean }` | No | Both peers publish on connection and after toggling a track |
 | `qa_answer` | `learner` | `{ id: string, text: string }` | No | |
 | `qa_submit` | `learner` | `{ id: string }` | No | |

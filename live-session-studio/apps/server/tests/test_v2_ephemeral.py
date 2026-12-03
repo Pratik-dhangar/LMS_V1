@@ -247,6 +247,8 @@ def test_snapshot_restores_ephemeral_state_on_reconnect():
     calc_data = {"isOpen": True, "display": "42", "allowed": True}
     music_data = {"action": "play", "track": "ambient", "volume": 0.7}
     qa_open_data = {"question": "Capital of France?", "id": "q_1"}
+    first_media = {"id": "clip-a", "playing": True, "currentTime": 10}
+    second_media = {"id": "clip-b", "playing": False, "currentTime": 2}
 
     with client.websocket_connect(_ws_url(client, room_id, trainer_token)) as t_ws:
         assert t_ws.receive_json()["type"] == "snapshot"
@@ -257,6 +259,8 @@ def test_snapshot_restores_ephemeral_state_on_reconnect():
         t_ws.send_json(_env("calculator", calc_data))
         t_ws.send_json(_env("music", music_data))
         t_ws.send_json(_env("qa_open", qa_open_data))
+        t_ws.send_json(_env("media_state", first_media))
+        t_ws.send_json(_env("media_state", second_media))
         # Non-cached ephemeral topic should not appear in snapshot
         t_ws.send_json(_env("prompt", {"text": "Look here"}))
 
@@ -270,6 +274,8 @@ def test_snapshot_restores_ephemeral_state_on_reconnect():
             assert eph["calculator"] == calc_data
             assert eph["music"] == music_data
             assert eph["qa_open"] == qa_open_data
+            assert eph["media_state:clip-a"] == first_media
+            assert eph["media_state:clip-b"] == second_media
             assert "prompt" not in eph
 
         # Close Q&A -> qa_open is cleared from snapshot on next reconnect
@@ -279,4 +285,6 @@ def test_snapshot_restores_ephemeral_state_on_reconnect():
             eph2 = snap2["payload"]["ephemeral"]
             assert eph2["freeze"] == freeze_data
             assert eph2["calculator"] == calc_data
+            assert eph2["media_state:clip-a"] == first_media
+            assert eph2["media_state:clip-b"] == second_media
             assert "qa_open" not in eph2

@@ -8,8 +8,9 @@ import type { SessionRuntime } from './RoomPages';
 import { trainerStrings as copy } from './trainerStrings';
 
 export function publish(rt: SessionRuntime, topic: string, data: Record<string, unknown>) {
-  rt.boardStore.getState().setEphemeral(topic, data);
-  rt.send('trainer', 'ephemeral', { topic, data });
+  const state = rt.boardStore.getState();
+  state.setEphemeral(topic, data);
+  rt.send(state.role, 'ephemeral', { topic, data });
 }
 
 export function removeSelection(rt: SessionRuntime) {
