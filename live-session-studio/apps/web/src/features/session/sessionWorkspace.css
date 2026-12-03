@@ -29,7 +29,6 @@
 .session-input, .session-pop-row select { min-height: 40px; padding: 8px 10px; border-radius: 10px; background: var(--studio-subtle); border: 1px solid var(--studio-line); }
 .session-input { width: 100%; }
 textarea.session-input { min-height: 90px; resize: vertical; }
-textarea.session-notes { min-height: 220px; }
 .session-zoom { position: absolute; right: var(--stage-gutter); bottom: var(--dock-offset); border-radius: 12px; padding: 4px; gap: 3px; z-index: 4; }
 .session-zoom button { min-width: 44px; }
 .session-zoom span { font-variant-numeric: tabular-nums; }

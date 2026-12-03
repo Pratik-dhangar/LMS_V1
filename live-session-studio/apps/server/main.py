@@ -92,10 +92,12 @@ app.add_middleware(
 # Mount routers
 from app.api.endpoints import demo, rooms, materials, uploads, notes, recordings, chat, websocket
 from app.v2 import v2_api_router, v2_ws_router
+from app.v2.assets import router as asset_router
 
 # v2 Self-contained API and WebSocket routers
 app.include_router(v2_api_router)
 app.include_router(v2_ws_router)
+app.include_router(asset_router)
 
 # Legacy routers
 app.include_router(demo.router, prefix="/api/demo", tags=["demo"])

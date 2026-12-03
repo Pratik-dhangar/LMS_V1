@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { Apple, Banana, Car, FileText, FolderOpen, MessageSquare, PawPrint, X } from 'lucide-react';
+import { Apple, Banana, Car, FolderOpen, MessageSquare, PawPrint, X } from 'lucide-react';
 import type { ImageObj } from '@live-session-studio/protocol';
 import { Button, IconButton, Toggle } from '../../ui/primitives';
 import { sendObjectAdd } from '../board/boardActions';
 import { toView } from '../board/camera';
 import type { SessionRuntime } from './RoomPages';
+import { AssetLibrary } from './assets/AssetLibrary';
 import { publish } from './TrainerBoardControls';
 import { trainerStrings as copy } from './trainerStrings';
 import { widgetCopy } from './widgets/widgetsStrings';
 
-const panels = { content: FolderOpen, prompt: MessageSquare, notes: FileText };
+const panels = { content: FolderOpen, prompt: MessageSquare };
 type Panel = keyof typeof panels;
 
 const demoArt = [
@@ -24,7 +25,6 @@ export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
   const [active, setActive] = useState<Panel | null>(null);
   const [query, setQuery] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [notes, setNotes] = useState('');
   const question = useStore(rt.boardStore, (s) => s.ephemeralState.qa_open);
   const answer = useStore(rt.boardStore, (s) => s.ephemeralState.qa_answer);
   const submitted = useStore(rt.boardStore, (s) => !!s.ephemeralState.qa_open && s.ephemeralState.qa_submit?.id === s.ephemeralState.qa_open.id);
@@ -83,6 +83,7 @@ export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
       <div className="session-panel-header"><h2>{copy.panels[active]}</h2><IconButton label={copy.closePanel} variant="ghost" onClick={() => setActive(null)}><X aria-hidden /></IconButton></div>
       <div className="session-panel-body">
         {active === 'content' && <>
+          <AssetLibrary rt={rt} />
           <input className="session-input" type="search" aria-label={copy.search} placeholder={copy.search} value={query} onChange={(event) => setQuery(event.target.value)} />
           <p>{copy.addContent}</p>
           <div className="session-content-grid">
@@ -115,8 +116,6 @@ export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
               }} /></label>
           </>}
         </>}
-        {active === 'notes' && <textarea className="session-input session-notes" aria-label={copy.notesPlaceholder} placeholder={copy.notesPlaceholder}
-          value={notes} onChange={(event) => setNotes(event.target.value)} />}
       </div>
     </section>}
   </>;

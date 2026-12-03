@@ -44,7 +44,12 @@ const copy = {
   pen: 'Draw',
 } as const;
 
-export function LearnerWorkspace({ rt, connectionStatus, media }: { rt: SessionRuntime; connectionStatus: TransportStatus; media: SessionMedia }) {
+export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
+  rt: SessionRuntime;
+  connectionStatus: TransportStatus;
+  media: SessionMedia;
+  onLeave: () => void;
+}) {
   const access = useStore(rt.boardStore, (state) => state.toolAccess);
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const color = useStore(rt.boardStore, (state) => state.penColor);
@@ -153,7 +158,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media }: { rt: SessionR
       <Dialog title={copy.confirmLeave} description={copy.leaveDescription} open={leave} onOpenChange={setLeave}>
         <div className="session-dialog-actions">
           <Button onClick={() => setLeave(false)}>{copy.cancel}</Button>
-          <Button variant="primary" onClick={() => { rt.transport.close('left'); window.location.assign('/join'); }}>{copy.leave}</Button>
+          <Button variant="primary" onClick={onLeave}>{copy.leave}</Button>
         </div>
       </Dialog>
     </div>

@@ -1,5 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { ImageTile, RichTile } from '../session/assets/BoardMedia';
+import { assetCopy } from '../session/assets/assetStrings';
 import './boardObjects.css';
 import type { StoreApi } from 'zustand/vanilla';
 import type { BoardObject, BucketObj, ImageObj, TextObj } from '@live-session-studio/protocol';
@@ -297,12 +299,7 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
                   isSelected ? 'board-selected' : ''
                 }`}
               >
-                <img
-                  src={img.src}
-                  alt={img.title ?? boardCopy.image}
-                  className="w-full h-full object-contain pointer-events-none select-none"
-                  draggable={false}
-                />
+                <ImageTile key={img.src} image={img} label={boardCopy.image} />
                 {isTrainer && !derived && (
                   <div
                     data-resize-handle={img.id}
@@ -327,7 +324,6 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
             );
           }
 
-          // Placeholder boxes for video, pdf, youtube
           return (
             <div
               key={obj.id}
@@ -341,11 +337,14 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
                 height: `${effH}px`,
                 zIndex: derived ? obj.z + 100 : obj.z,
               }}
-              className={`rounded-lg border border-slate-500 bg-slate-800/90 flex items-center justify-center text-xs font-semibold text-slate-200 uppercase tracking-wider select-none ${
+              className={`board-rich-object select-none ${
                 isSelected ? 'board-selected' : ''
               }`}
             >
-              {obj.kind}
+              <div className="board-rich-title">{obj.kind === 'youtube' ? assetCopy.embedded : assetCopy.kinds[obj.kind]}</div>
+              <RichTile object={obj} store={store} send={send} trainer={isTrainer} />
+              {isTrainer && !derived && <div data-resize-handle={obj.id} data-testid={`resize-handle-${obj.id}`}
+                title={assetCopy.resize} className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded bg-white border border-slate-800 cursor-nwse-resize" />}
             </div>
           );
         })}

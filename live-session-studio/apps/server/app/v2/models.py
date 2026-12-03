@@ -4,8 +4,19 @@ All tables prefixed with `lss_` to prevent namespace collisions.
 """
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -109,3 +120,16 @@ class LSSBoardStroke(Base):
             "width": float(self.width),
             "author": self.author,
         }
+
+
+class LSSAsset(Base):
+    __tablename__ = "lss_assets"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    room_id: Mapped[str] = mapped_column(ForeignKey("lss_rooms.session_id"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    thumbnail_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

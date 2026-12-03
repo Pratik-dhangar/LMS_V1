@@ -5,12 +5,13 @@ import type {
   Role,
 } from '@live-session-studio/protocol';
 import { useSessionStore } from '../../store/sessionStore';
-import { Pill } from '../../ui/primitives';
+import { Button, Pill } from '../../ui/primitives';
 import { useToast } from '../../ui/Toast';
 import { createBoardStore, type BoardState } from '../board/boardStore';
 import type { RelayPayloadMap, RelayableMessageType } from '../board/loopbackRelay';
 import { ViewSyncController, type SendRelayFn } from '../board/viewSync';
 import {
+  LAST_LEFT_ROOM_KEY,
   admitLearner,
   endRoom,
   loadRoomAuth,
@@ -25,6 +26,7 @@ import { TrainerWorkspace } from './TrainerWorkspace';
 import { WsTransport } from './wsTransport';
 
 export interface SessionRuntime {
+  roomId: string;
   boardStore: StoreApi<BoardState>;
   viewSync: ViewSyncController;
   transport: WsTransport;
@@ -81,9 +83,14 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
       role: auth.role,
       send,
     });
-    runtimeRef.current = { boardStore, viewSync, transport, send };
+    runtimeRef.current = { roomId, boardStore, viewSync, transport, send };
   }
   const rt = runtimeRef.current;
+  const leaveLearnerSession = () => {
+    sessionStorage.setItem(LAST_LEFT_ROOM_KEY, roomId);
+    rt?.transport.close('left');
+    window.location.assign('/join');
+  };
   const devices = useMediaDevices(Boolean(auth && admitted && !ended && !fatalReason));
   const peer = usePeerConnection(rt, auth?.role, devices);
   const media = { devices, peer };
@@ -174,10 +181,13 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
   if (auth.role === 'learner' && !admitted) {
     return <SessionStateScreen testId="learner-waiting-screen" title={copy.waiting} description={copy.waitingDescription}>
       <div><Pill role="status">{copy.connection[connectionStatus]}</Pill></div>
+      <Button onClick={leaveLearnerSession}>{copy.leaveWaitingRoom}</Button>
     </SessionStateScreen>;
   }
 
-  if (auth.role === 'learner') return <LearnerWorkspace rt={rt} connectionStatus={connectionStatus} media={media} />;
+  if (auth.role === 'learner') {
+    return <LearnerWorkspace rt={rt} connectionStatus={connectionStatus} media={media} onLeave={leaveLearnerSession} />;
+  }
 
   return (
     <TrainerWorkspace

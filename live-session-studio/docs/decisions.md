@@ -26,3 +26,11 @@
 
 - Three music loops are synthesized with Web Audio. The legacy project contains MP3s, and no accompanying license or other reuse provenance was available in the checkout.
 - Stopwatch state includes an optional `open` flag. Existing snapshots with stopwatch data and no flag still show the widget. The calculator stores its working state with the result so the trainer can continue from a snapshot.
+
+## WP6
+
+- Individual asset URLs are capabilities. The UUID contains 128 random bits. Room listings and uploads require a room token. Anyone holding the URL can fetch the file and its cacheable byte ranges.
+- The room storage cap counts both stored media and thumbnails. Image uploads are re-encoded and resized before the storage charge is calculated. Local Studio assets are stored outside the legacy upload directory.
+- Existing PDF objects use `page`. New objects and navigation messages preserve it alongside `currentPage`, so persisted boards still load. PDF rendering uses the Vite-bundled PDF.js worker. YouTube embeds use the privacy-enhanced iframe host and the official player API. [PDF.js examples](https://mozilla.github.io/pdf.js/examples/) [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference)
+- File drops from the operating system use browser drag-and-drop events. Moving library cards onto the board uses pointer events.
+- TODO: add a configurable retention policy for stored room assets and thumbnails.

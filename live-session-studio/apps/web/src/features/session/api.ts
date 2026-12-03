@@ -56,6 +56,8 @@ export function saveRoomAuth(roomId: string, auth: StoredRoomAuth): void {
   sessionStorage.setItem(`lss_auth_${roomId}`, JSON.stringify(auth));
 }
 
+export const LAST_LEFT_ROOM_KEY = 'lss_last_left_room';
+
 export function loadRoomAuth(roomId: string): StoredRoomAuth | null {
   if (typeof sessionStorage === 'undefined') return null;
   const raw = sessionStorage.getItem(`lss_auth_${roomId}`);

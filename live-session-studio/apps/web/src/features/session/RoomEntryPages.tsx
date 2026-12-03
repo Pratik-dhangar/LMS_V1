@@ -3,7 +3,7 @@ import { ArrowRight, Clipboard, PanelsTopLeft } from 'lucide-react';
 import { Button } from '../../ui/primitives';
 import { ThemeButton } from '../../ui/ThemeProvider';
 import { useToast } from '../../ui/Toast';
-import { createRoom, joinRoom, joinRoomByCode, saveRoomAuth, type CreateRoomResponse } from './api';
+import { LAST_LEFT_ROOM_KEY, createRoom, joinRoom, joinRoomByCode, loadRoomAuth, rejoinRoom, saveRoomAuth, type CreateRoomResponse } from './api';
 import { sessionStrings as copy } from './sessionStrings';
 import './roomEntry.css';
 
@@ -87,6 +87,8 @@ export function CreateRoomPage() {
 
 export function JoinRoomPage() {
   const [params] = useState(() => new URLSearchParams(window.location.search));
+  const [previousRoom] = useState(() => params.has('code') ? null : sessionStorage.getItem(LAST_LEFT_ROOM_KEY));
+  const previousAuth = previousRoom ? loadRoomAuth(previousRoom) : null;
   const [joinCode, setJoinCode] = useState(params.get('code') ?? '');
   const [displayName, setDisplayName] = useState<string>(copy.learner);
   const [submitting, setSubmitting] = useState(false);
@@ -103,8 +105,21 @@ export function JoinRoomPage() {
       const joined = linkedRoom
         ? { ...await joinRoom(linkedRoom, code, name), roomId: linkedRoom }
         : await joinRoomByCode(code, name);
-      saveRoomAuth(joined.roomId, { token: joined.learnerToken, role: 'learner' });
-      openRoom(joined.roomId);
+      enterAsLearner(joined.roomId, joined.learnerToken);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : copy.joinError);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRejoin = async () => {
+    if (!previousRoom || previousAuth?.role !== 'learner') return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const { learnerToken } = await rejoinRoom(previousRoom, previousAuth.token);
+      enterAsLearner(previousRoom, learnerToken);
     } catch (err) {
       setError(err instanceof Error ? err.message : copy.joinError);
     } finally {
@@ -127,7 +142,16 @@ export function JoinRoomPage() {
         <Button type="submit" variant="primary" data-testid="join-submit-btn" disabled={submitting}>
           {submitting ? copy.joining : copy.joinButton} <ArrowRight aria-hidden />
         </Button>
+        {previousAuth?.role === 'learner' && (
+          <Button type="button" disabled={submitting} onClick={() => void handleRejoin()}>{copy.rejoin}</Button>
+        )}
       </form>
     </RoomEntry>
   );
+}
+
+function enterAsLearner(roomId: string, token: string) {
+  saveRoomAuth(roomId, { token, role: 'learner' });
+  sessionStorage.removeItem(LAST_LEFT_ROOM_KEY);
+  openRoom(roomId);
 }

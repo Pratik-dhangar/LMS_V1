@@ -7,6 +7,19 @@ A self-contained, standalone virtual classroom and live conference platform extr
 - **WebSocket URL**: `ws://localhost:8002`
 - **Database**: `live_session_studio` on port 5432 (User: `lss_user`)
 
+## Start a Studio session locally
+
+With the local PostgreSQL database and server virtual environment set up, run these commands from the `live-session-studio` directory in PowerShell:
+
+```powershell
+Push-Location apps/server
+.\.venv\Scripts\python.exe migrate.py
+Pop-Location
+npm run dev
+```
+
+Open [Studio](http://127.0.0.1:5174), create a room, and enter as the trainer. In a separate browser profile or private window, open the copied invite link or enter the code at [Join room](http://127.0.0.1:5174/join). Admit the learner, then open **Content** and upload an image. Click its thumbnail to place it in the centre of the current board view, or drag it onto the board.
+
 ---
 
 ## Key Features

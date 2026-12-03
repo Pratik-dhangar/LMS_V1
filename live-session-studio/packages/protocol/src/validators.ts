@@ -42,12 +42,14 @@ export const ImageObjSchema = BaseObjectSchema.extend({
   kind: z.literal('image'),
   src: z.string(),
   title: z.string().optional(),
+  framed: z.boolean().optional(),
 });
 
 export const PdfObjSchema = BaseObjectSchema.extend({
   kind: z.literal('pdf'),
   src: z.string(),
   page: z.number().int().min(1),
+  currentPage: z.number().int().min(1).optional(),
   numPages: z.number().int().min(1).optional(),
 });
 

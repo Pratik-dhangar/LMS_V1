@@ -43,6 +43,7 @@ export interface ImageObj {
   bucketId?: string | null;
   src: string;
   title?: string;
+  framed?: boolean;
 }
 
 export interface PdfObj {
@@ -57,6 +58,7 @@ export interface PdfObj {
   bucketId?: string | null;
   src: string;
   page: number;
+  currentPage?: number;
   numPages?: number;
 }
 

@@ -9,6 +9,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const useServer = process.env['TRANSPORT'] === 'server';
 const apiPort = process.env['E2E_API_PORT'] || '18000';
 const apiUrl = `http://127.0.0.1:${apiPort}`;
+const webPort = process.env['E2E_WEB_PORT'] || '5174';
+const webUrl = `http://127.0.0.1:${webPort}`;
 process.env['E2E_API_URL'] = apiUrl;
 
 const serverDir = path.resolve(__dirname, '../server');
@@ -31,7 +33,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : useServer ? 1 : undefined,
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:5174',
+    baseURL: webUrl,
     trace: 'on-first-retry',
   },
   projects: [
@@ -56,14 +58,14 @@ export default defineConfig({
               TURN_SECRET: randomBytes(32).toString('hex'),
               TURN_URLS: '',
               ENABLE_DEV_AUTH: 'false',
-              ALLOWED_ORIGINS: 'http://127.0.0.1:5174',
+              BACKEND_CORS_ORIGINS: JSON.stringify([webUrl]),
             },
           },
         ]
       : []),
     {
-      command: 'npm run dev',
-      url: 'http://127.0.0.1:5174',
+      command: `npm run dev -- --port ${webPort} --strictPort`,
+      url: webUrl,
       reuseExistingServer: !process.env.CI && !useServer,
       timeout: 30000,
       env: {

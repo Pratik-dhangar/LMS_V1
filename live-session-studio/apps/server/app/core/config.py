@@ -5,7 +5,7 @@ import json
 import logging
 import os
 import secrets
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
@@ -57,6 +57,16 @@ class Settings(BaseSettings):
     # Storage paths (relative to backend root)
     UPLOADS_DIR: str = "uploads"
     RECORDINGS_DIR: str = "uploads/recordings"
+    ASSET_DIR: str = "studio-assets"
+    ASSET_STORAGE: Literal["local", "s3"] = "local"
+    ASSET_IMAGE_MB: int = 20
+    ASSET_PDF_MB: int = 30
+    ASSET_VIDEO_MB: int = 150
+    ASSET_ROOM_MB: int = 500
+    ASSET_UPLOADS_PER_MINUTE: int = 18
+    ASSET_S3_BUCKET: str = ""
+    ASSET_S3_ENDPOINT: str = ""
+    ASSET_S3_REGION: str = "us-east-1"
 
     # FFmpeg
     FFMPEG_PATH: str = "ffmpeg"
