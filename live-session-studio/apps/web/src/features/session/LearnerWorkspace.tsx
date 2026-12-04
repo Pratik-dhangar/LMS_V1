@@ -19,6 +19,7 @@ import { MessageIsland } from './widgets/MessageIsland';
 import { SharedWidgets } from './widgets/SharedWidgets';
 import { widgetCopy } from './widgets/widgetsStrings';
 import './sessionWorkspace.css';
+import { TeachingTools } from './TeachingTools';
 
 const copy = {
   rotate: 'Rotate your device',
@@ -69,7 +70,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   const hasFullscreen = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
 
   useEffect(() => {
-    if ((tool === 'pen' && !access.draw) || (tool === 'hand' && !access.view)) rt.boardStore.getState().setTool('select');
+    if (((tool === 'pen' || tool === 'highlighter') && !access.draw) || (tool === 'hand' && !access.view)) rt.boardStore.getState().setTool('select');
   }, [rt, access, tool]);
 
   useEffect(() => {
@@ -152,6 +153,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
           </div>}
         </div>}
         <div className="learner-control-wrap"><div className="learner-controls" role="group" aria-label={copy.controls}>
+          <TeachingTools rt={rt} trainer={false} />
           <IconButton label={mic ? copy.disableMic : copy.enableMic} onClick={() => media.devices.toggle('mic')} aria-pressed={mic}>
             {mic ? <Mic aria-hidden /> : <MicOff aria-hidden />}
           </IconButton>

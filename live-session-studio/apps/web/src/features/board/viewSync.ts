@@ -187,6 +187,16 @@ export class ViewSyncController {
     }
 
     if (msg.type === 'ephemeral') {
+      if (msg.payload.topic === 'bring_view' && this.role === 'learner') {
+        const view = msg.payload.data as unknown as ViewRect;
+        state.setLastTrainerView(view);
+        this.pendingRemoteView = null;
+        this.isGesturing = false;
+        this.applyRemoteViewInternal(view);
+        state.setLearnerMovedAway(false);
+        this.emitViewInfoNow();
+        return;
+      }
       if (msg.payload.topic === 'view_info' && this.role === 'trainer') {
         const d = msg.payload.data;
         if (

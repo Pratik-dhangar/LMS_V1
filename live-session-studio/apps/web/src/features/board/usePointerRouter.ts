@@ -341,17 +341,19 @@ export function usePointerRouter(
         return;
       }
 
-      if (state.tool === 'pen' && e.button === 0 && canDraw) {
+      if ((state.tool === 'pen' || state.tool === 'highlighter') && e.button === 0 && canDraw) {
         const worldPt = screenToWorld(state.camera, pt.x, pt.y);
         const id = crypto.randomUUID();
-        const worldWidth = Math.max(0.5, state.penWidthPx / state.camera.scale);
+        const highlighting = state.tool === 'highlighter';
+        const worldWidth = Math.max(0.5, (highlighting ? 22 : state.penWidthPx) / state.camera.scale);
+        const color = highlighting ? 'rgba(250, 204, 21, 0.28)' : state.penColor;
         activeStrokeIdRef.current = id;
         pendingStrokePtsRef.current = [worldPt.x, worldPt.y];
 
-        state.beginLiveStroke(id, state.penColor, worldWidth, state.role, [worldPt.x, worldPt.y]);
+        state.beginLiveStroke(id, color, worldWidth, state.role, [worldPt.x, worldPt.y]);
         send?.(state.role, 'stroke_begin', {
           id,
-          color: state.penColor,
+          color,
           width: worldWidth,
           tool: 'pen',
         });

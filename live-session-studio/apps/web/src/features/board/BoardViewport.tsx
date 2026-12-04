@@ -5,6 +5,7 @@ import type { BoardState } from './boardStore';
 import { ObjectLayer } from './ObjectLayer';
 import { StrokeCanvas } from './StrokeCanvas';
 import { usePointerRouter } from './usePointerRouter';
+import { useTeachingPointer } from './TeachingPointer';
 import type { SendRelayFn, ViewSyncController } from './viewSync';
 
 export interface BoardViewportProps {
@@ -27,6 +28,7 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const objectLayerRef = React.useRef<HTMLDivElement | null>(null);
   const pointerHandlers = usePointerRouter(store, containerRef, { viewSync, send });
+  const teaching = useTeachingPointer(store, containerRef, send);
   const [toast, setToast] = React.useState<string | null>(() => store.getState().toastMessage);
 
   React.useLayoutEffect(() => {
@@ -51,6 +53,7 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
       className={`relative overflow-hidden bg-[#0c0e14] select-none ${className}`}
       style={{ touchAction: 'none' }}
       {...pointerHandlers}
+      {...teaching.handlers}
     >
       <StrokeCanvas store={store} objectLayerRef={objectLayerRef} showWorldGrid={showWorldGrid} />
       <ObjectLayer
@@ -58,6 +61,7 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
         layerRef={objectLayerRef}
         send={send}
       />
+      {teaching.visual}
       {toast && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-50">
           <Toast message={toast} testId="board-toast" error />

@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 # Allowlisted ephemeral topics per role (single source of truth matching docs/protocol.md)
 TRAINER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
+    "cursor",
+    "bring_view",
     "prompt",
     "qa_open",
     "qa_close",
@@ -53,6 +55,8 @@ TRAINER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
 })
 
 LEARNER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
+    "cursor",
+    "learner_signal",
     "qa_answer",
     "qa_submit",
     "sticker_pop",

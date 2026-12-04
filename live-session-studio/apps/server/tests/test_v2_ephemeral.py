@@ -72,6 +72,8 @@ def test_every_allowed_topic_relays_to_peer():
     learner_token = _join_and_admit(client, room_id, trainer_token, join_code)
 
     trainer_samples: dict[str, dict] = {
+        "cursor": {"visible": True, "laser": True, "x": 12, "y": 34},
+        "bring_view": {"cx": 0, "cy": 0, "w": 1000, "h": 600},
         "prompt": {"text": "Solve for x"},
         "qa_open": {"question": "What is 2+2?", "id": "q1"},
         "qa_close": {"id": "q1"},
@@ -97,6 +99,8 @@ def test_every_allowed_topic_relays_to_peer():
     assert set(trainer_samples.keys()) | {"pong"} == TRAINER_EPHEMERAL_TOPICS
 
     learner_samples: dict[str, dict] = {
+        "cursor": {"visible": True, "laser": False, "x": 20, "y": 50},
+        "learner_signal": {"signal": "help"},
         "qa_answer": {"id": "q1", "text": "4"},
         "qa_submit": {"id": "q1"},
         "sticker_pop": {"id": "st1"},
@@ -123,7 +127,8 @@ def test_every_allowed_topic_relays_to_peer():
                 relayed = _drain_until_type(l_ws, "ephemeral")
                 assert relayed["from"] == "trainer"
                 assert relayed["payload"]["topic"] == topic
-                assert relayed["payload"]["data"] == data
+                expected = {**data, "displayName": "Trainer"} if topic in {"cursor", "bring_view"} else data
+                assert relayed["payload"]["data"] == expected
 
             # Learner -> Trainer for every allowed learner topic
             for topic, data in learner_samples.items():
@@ -131,7 +136,8 @@ def test_every_allowed_topic_relays_to_peer():
                 relayed = _drain_until_type(t_ws, "ephemeral")
                 assert relayed["from"] == "learner"
                 assert relayed["payload"]["topic"] == topic
-                assert relayed["payload"]["data"] == data
+                expected = {**data, "displayName": "Learner"} if topic in {"cursor", "learner_signal"} else data
+                assert relayed["payload"]["data"] == expected
 
 
 def test_disallowed_and_unknown_topics_return_err_forbidden():

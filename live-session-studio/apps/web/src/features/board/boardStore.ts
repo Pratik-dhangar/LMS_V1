@@ -22,7 +22,7 @@ import { HistoryManager } from './history';
 import { BoardReplica, type BoardStroke } from './replica';
 
 export type { BoardStroke };
-export type BoardTool = 'select' | 'pen' | 'eraser' | 'hand';
+export type BoardTool = 'select' | 'pen' | 'eraser' | 'hand' | 'laser' | 'highlighter' | 'rectangle' | 'ellipse' | 'arrow';
 
 export interface LiveStroke extends BoardStroke {
   tool: 'pen';

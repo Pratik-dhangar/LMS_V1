@@ -1,11 +1,13 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { Frame, Minus, Plus } from 'lucide-react';
+import { Frame, Minus, Plus, Focus, LocateFixed } from 'lucide-react';
 import { Button, IconButton } from '../../ui/primitives';
 import { performRedo, performUndo, sendObjectDelete } from '../board/boardActions';
 import { computeStrokeBounds, type BBox } from '../board/camera';
 import type { BoardState, BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
 import { trainerStrings as copy } from './trainerStrings';
+import { toView } from '../board/camera';
+import { computeBucketLayout } from '../board/bucketLayout';
 
 export function publish(rt: SessionRuntime, topic: string, data: Record<string, unknown>) {
   const state = rt.boardStore.getState();
@@ -22,7 +24,7 @@ export function removeSelection(rt: SessionRuntime) {
   }
 }
 
-const toolKeys: Record<string, BoardTool> = { p: 'pen', e: 'eraser', h: 'hand', v: 'select' };
+const toolKeys: Record<string, BoardTool> = { p: 'pen', e: 'eraser', h: 'hand', v: 'select', l: 'laser', m: 'highlighter', r: 'rectangle', o: 'ellipse', a: 'arrow' };
 
 export function useTrainerKeys(rt: SessionRuntime) {
   useEffect(() => {
@@ -42,6 +44,7 @@ export function useTrainerKeys(rt: SessionRuntime) {
         event.preventDefault();
         removeSelection(rt);
       } else if (toolKeys[key]) {
+        event.preventDefault();
         rt.boardStore.getState().setTool(toolKeys[key]!);
       }
     };
@@ -50,7 +53,7 @@ export function useTrainerKeys(rt: SessionRuntime) {
   }, [rt]);
 }
 
-function contentBounds(state: BoardState): BBox | undefined {
+function contentBounds(state: BoardState, selected = false): BBox | undefined {
   let bounds: BBox | undefined;
   const include = (value: BBox) => {
     bounds = bounds ? {
@@ -59,9 +62,16 @@ function contentBounds(state: BoardState): BBox | undefined {
     } : value;
   };
   for (const object of state.objects) {
-    if (!object.bucketId) include({ minX: object.x, minY: object.y, maxX: object.x + object.w, maxY: object.y + object.h });
+    if ((!selected && !object.bucketId) || (selected && state.selectedIds.includes(object.id))) {
+      const bucket = state.objects.find((item) => item.id === object.bucketId);
+      const placement = bucket?.kind === 'bucket'
+        ? computeBucketLayout(bucket, state.objects.filter((item) => item.bucketId === bucket.id)).placements.find((item) => item.id === object.id)
+        : undefined;
+      const { x, y, w, h } = placement ?? object;
+      include({ minX: x, minY: y, maxX: x + w, maxY: y + h });
+    }
   }
-  for (const stroke of state.strokes) include(stroke.bounds ?? computeStrokeBounds(stroke.pts, stroke.width));
+  if (!selected) for (const stroke of state.strokes) include(stroke.bounds ?? computeStrokeBounds(stroke.pts, stroke.width));
   return bounds;
 }
 
@@ -76,13 +86,17 @@ export function ZoomControls({ rt }: { rt: SessionRuntime }) {
     return rt.boardStore.subscribe(update);
   }, [rt]);
 
-  const updateView = (factor: number | 'reset' | 'fit') => {
+  const updateView = (factor: number | 'reset' | 'fit' | 'selection') => {
     const state = rt.boardStore.getState();
+    if (factor === 'selection' && !contentBounds(state, true)) {
+      state.setToastMessage('Select an item to zoom to it.');
+      return;
+    }
     const { width, height } = state.viewport;
     rt.viewSync.notifyLocalGestureStart();
     if (factor === 'reset') state.zoomAt(width / 2, height / 2, 1 / state.camera.scale);
-    else if (factor === 'fit') {
-      const bounds = contentBounds(state);
+    else if (factor === 'fit' || factor === 'selection') {
+      const bounds = contentBounds(state, factor === 'selection');
       if (bounds) {
         const w = Math.max(1, bounds.maxX - bounds.minX);
         const h = Math.max(1, bounds.maxY - bounds.minY);
@@ -100,6 +114,11 @@ export function ZoomControls({ rt }: { rt: SessionRuntime }) {
       <Button aria-label={copy.resetZoom} title={copy.resetZoom} onClick={() => updateView('reset')}><span ref={readout} /></Button>
       <IconButton label={copy.zoomIn} onClick={() => updateView(1.25)}><Plus aria-hidden /></IconButton>
       <IconButton label={copy.fit} onClick={() => updateView('fit')}><Frame aria-hidden /></IconButton>
+      <IconButton label="Zoom to selection" onClick={() => updateView('selection')}><Focus aria-hidden /></IconButton>
+      <IconButton label="Bring learner to my view" onClick={() => {
+        const state = rt.boardStore.getState();
+        rt.send('trainer', 'ephemeral', { topic: 'bring_view', data: { ...toView(state.camera, state.viewport.width, state.viewport.height) } });
+      }}><LocateFixed aria-hidden /></IconButton>
     </div>
   );
 }

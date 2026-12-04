@@ -5,6 +5,7 @@ Mounted at /ws/v2/{room_id}.
 import asyncio
 import json
 import logging
+import math
 import time
 from typing import Any
 
@@ -484,6 +485,38 @@ async def live_session_ws(
                         )
                     )
                     continue
+
+                if topic in {"cursor", "bring_view", "learner_signal"}:
+                    valid = isinstance(ephemeral_data, dict)
+                    if valid and topic == "cursor":
+                        valid = isinstance(ephemeral_data.get("visible"), bool)
+                        if ephemeral_data.get("visible") is True:
+                            valid = valid and isinstance(ephemeral_data.get("laser"), bool) and all(
+                                type(ephemeral_data.get(key)) in (int, float)
+                                and math.isfinite(ephemeral_data[key]) and abs(ephemeral_data[key]) <= 1e9
+                                for key in ("x", "y")
+                            )
+                    elif valid and topic == "bring_view":
+                        valid = all(
+                            type(ephemeral_data.get(key)) in (int, float) and math.isfinite(ephemeral_data[key])
+                            for key in ("cx", "cy", "w", "h")
+                        ) and ephemeral_data.get("w", 0) > 0 and ephemeral_data.get("h", 0) > 0
+                    elif valid:
+                        valid = isinstance(ephemeral_data.get("signal"), str) and ephemeral_data["signal"] in {"done", "help", "happy", "unsure"}
+                    if not valid:
+                        await conn.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, "Invalid teaching event", client_id))
+                        continue
+                    allowed_keys = {
+                        "cursor": {"x", "y", "visible", "laser"},
+                        "bring_view": {"cx", "cy", "w", "h"},
+                        "learner_signal": {"signal"},
+                    }[topic]
+                    ephemeral_data = {key: value for key, value in ephemeral_data.items() if key in allowed_keys}
+                    ephemeral_data["displayName"] = (
+                        room_state.learner_display_name or "Learner"
+                        if participant_role == "learner" else "Trainer"
+                    )
+                    outbound_msg["payload"]["data"] = ephemeral_data
 
                 if topic == "media_state_peer" and (
                     not isinstance(ephemeral_data, dict)

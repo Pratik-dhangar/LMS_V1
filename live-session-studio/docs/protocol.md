@@ -75,6 +75,9 @@ The `ephemeral` message (`{ topic: string, data: Record<string, unknown> }`) rel
 
 | Topic | Allowed Roles | Data Shape | Snapshot-Cached | Notes |
 |---|---|---|---|---|
+| `cursor` | `trainer`, `learner` | `{ x?: number, y?: number, visible: boolean, laser?: boolean }` | No | World coordinates, throttled to 20 messages per second by each browser. Server stamps displayName. Cursors expire locally. |
+| `bring_view` | `trainer` | `{ cx: number, cy: number, w: number, h: number }` | No | Forces the learner to the supplied trainer view, including during free view. |
+| `learner_signal` | `learner` | `{ signal: "done" \| "help" \| "happy" \| "unsure" }` | No | Server stamps displayName. Host receives a transient notice. |
 | `prompt` | `trainer` | `{ text: string }` | No | |
 | `qa_open` | `trainer` | `{ question: string, id: string }` | Yes | Cleared on `qa_close` |
 | `qa_close` | `trainer` | `{ id: string }` | No | Clears cached `qa_open` |
