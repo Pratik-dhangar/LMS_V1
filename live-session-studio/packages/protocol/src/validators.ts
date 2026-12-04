@@ -25,6 +25,7 @@ export const StrokeSchema = z.object({
   color: z.string(),
   width: z.number().min(0),
   author: RoleSchema,
+  tool: z.enum(['pen', 'highlighter']).optional(),
 });
 
 export const BaseObjectSchema = z.object({
@@ -80,7 +81,16 @@ export const BucketObjSchema = BaseObjectSchema.extend({
   color: z.string(),
 });
 
+export const ShapeObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('shape'), shape: z.enum(['rect', 'ellipse', 'triangle']),
+  stroke: z.string(), fill: z.string().nullable(), strokeWidth: z.number().min(0), label: z.string().optional(),
+});
+export const ArrowObjSchema = BaseObjectSchema.extend({
+  kind: z.literal('arrow'), dir: z.enum(['tl-br', 'tr-bl', 'br-tl', 'bl-tr']),
+  head: z.enum(['end', 'both', 'none']), stroke: z.string(), strokeWidth: z.number().min(0),
+});
 export const BoardObjectSchema = z.discriminatedUnion('kind', [
+  ShapeObjSchema, ArrowObjSchema,
   ImageObjSchema,
   PdfObjSchema,
   VideoObjSchema,
@@ -93,7 +103,7 @@ export const StrokeBeginPayloadSchema = z.object({
   id: z.string().min(1),
   color: z.string(),
   width: z.number().min(0),
-  tool: z.literal('pen'),
+  tool: z.enum(['pen', 'highlighter']),
 });
 
 export const StrokePointsPayloadSchema = z.object({
@@ -106,6 +116,7 @@ export const StrokeCommitPayloadSchema = z.object({
   pts: z.array(z.number()),
   color: z.string(),
   width: z.number().min(0),
+  tool: z.enum(['pen', 'highlighter']).optional(),
 });
 
 export const StrokeEditPayloadSchema = z.object({
@@ -144,7 +155,9 @@ export const ClearPayloadSchema = z.object({
   scope: z.enum(['strokes', 'objects', 'all']),
 });
 
-export const ViewUpdatePayloadSchema = ViewRectSchema;
+export const ViewUpdatePayloadSchema = ViewRectSchema.extend({
+  force: z.boolean().optional(), smooth: z.boolean().optional(),
+});
 
 export const ToolAccessPayloadSchema = ToolAccessSchema;
 

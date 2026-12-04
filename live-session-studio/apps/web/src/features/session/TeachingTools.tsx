@@ -1,32 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { ArrowUpRight, Circle, Highlighter, Keyboard, Pointer, Shapes, Square, Smile } from 'lucide-react';
-import { Button, Dialog, IconButton, Popover } from '../../ui/primitives';
+import { ArrowUpRight, Circle, Highlighter, Keyboard, Pointer, Shapes, Square, Smile, Triangle, Minus, Type } from 'lucide-react';
+import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives';
 import type { BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
 import { publish } from './TrainerBoardControls';
+import { shortcuts, shortcutForEvent, shortcutLabel } from '../board/shortcuts';
 import { useToast } from '../../ui/Toast';
 
-export const teachingToolLabels = {
-  laser: 'Laser pointer (L)', highlighter: 'Highlighter (M)', rectangle: 'Rectangle (R)', ellipse: 'Ellipse (O)', arrow: 'Arrow (A)',
-} as const;
-const icons = { laser: Pointer, highlighter: Highlighter, rectangle: Square, ellipse: Circle, arrow: ArrowUpRight };
+const icons = { laser: Pointer, highlighter: Highlighter, rectangle: Square, ellipse: Circle, triangle: Triangle, arrow: ArrowUpRight, line: Minus, text: Type };
 const signals = { done: "I'm done", help: 'I need help', happy: 'Feeling good', unsure: 'Feeling unsure' };
 
 export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
   const tool = useStore(rt.boardStore, (state) => state.tool);
-  const [help, setHelp] = useState(false);
+  const drawAllowed = useStore(rt.boardStore, (state) => state.toolAccess.draw);
+  const showCursor = useStore(rt.boardStore, (state) => state.showPeerCursor);
   const [signal, setSignal] = useState<string | null>(null);
   const toast = useToast();
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== '?' || event.ctrlKey || event.metaKey || (event.target as Element)?.closest('input,textarea,select,[contenteditable],[role="dialog"]')) return;
-      event.preventDefault();
-      setHelp((open) => !open);
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, []);
   useEffect(() => rt.transport.onMessage((msg) => {
     if (!trainer || msg.type !== 'ephemeral' || msg.payload.topic !== 'learner_signal') return;
     const { signal: value, displayName } = msg.payload.data;
@@ -44,13 +34,15 @@ export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: bo
       <div className="teaching-tool-grid">
         {(Object.keys(icons) as (keyof typeof icons)[]).map((kind) => {
           const Icon = icons[kind];
-          return <Button key={kind} title={teachingToolLabels[kind]} aria-pressed={tool === kind}
-            onClick={() => rt.boardStore.getState().setTool(kind as BoardTool)}><Icon aria-hidden />{teachingToolLabels[kind]}</Button>;
+          return <Button key={kind} title={shortcutLabel(kind)} aria-pressed={tool === kind}
+            onClick={() => rt.boardStore.getState().setTool(kind as BoardTool)}><Icon aria-hidden />{shortcutLabel(kind)}</Button>;
         })}
       </div>
-      <p>Hold Shift for squares, circles, and arrows snapped to 15°.</p>
+      <p>Hold Shift for equal sides and arrows snapped to 45°.</p>
+      <label className="session-pop-row">Show learner's cursor<Toggle label="Show learner's cursor" checked={showCursor}
+        onCheckedChange={(show) => rt.boardStore.getState().setShowPeerCursor(show)} /></label>
     </Popover> : <>
-      <IconButton label="Laser pointer" aria-pressed={tool === 'laser'}
+      <IconButton label="Laser pointer" title={shortcutLabel('laser')} disabled={!drawAllowed} aria-pressed={tool === 'laser'}
         onClick={() => rt.boardStore.getState().setTool(tool === 'laser' ? 'select' : 'laser')}><Pointer aria-hidden /></IconButton>
       <Popover label="Quick signals" side="top" trigger={<IconButton label="Quick signals"><Smile aria-hidden /></IconButton>}>
         <div className="teaching-tool-grid">
@@ -62,18 +54,32 @@ export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: bo
         {signal && <p role="status">Sent · {signal}</p>}
       </Popover>
     </>}
-    <IconButton label="Keyboard shortcuts (?)" onClick={() => setHelp(true)}><Keyboard aria-hidden /></IconButton>
-    <Dialog open={help} onOpenChange={setHelp} title="Keyboard shortcuts" description="Press ? to open this guide.">
-      <dl className="teaching-shortcuts">
-        {(trainer ? [
-          ['P', 'Pen'], ['E', 'Eraser'], ['V', 'Select'], ['H / Space', 'Pan'],
-          ['L', 'Laser pointer'], ['M', 'Highlighter'], ['R / O / A', 'Rectangle / Ellipse / Arrow'],
-          ['Shift + drag', 'Constrain shape / snap arrow angle'], ['Ctrl/⌘ + Z', 'Undo'],
-          ['Ctrl/⌘ + Shift + Z', 'Redo'], ['Delete', 'Remove selection'],
-        ] : [['Two fingers', 'Pan and zoom when allowed'], ['Ctrl + scroll', 'Zoom when allowed']]).map(([key, label]) =>
-          <div key={key}><dt><kbd>{key}</kbd></dt><dd>{label}</dd></div>)}
-      </dl>
-      <Button onClick={() => setHelp(false)}>Close shortcuts</Button>
+
+  </>;
+}
+
+export function ShortcutHelp({ trainer }: { trainer: boolean }) {
+  const [open, setOpen] = useState(false);
+  const role = trainer ? 'trainer' : 'learner';
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || shortcutForEvent(event, role) !== 'help') return;
+      event.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [role]);
+  return <>
+    <IconButton label={shortcutLabel('help')} onClick={() => setOpen(true)}><Keyboard aria-hidden /></IconButton>
+    <Dialog open={open} onOpenChange={setOpen} title="Keyboard shortcuts" description="Shortcuts are paused while typing.">
+      {(['Tools', 'View', 'Edit'] as const).map((group) => <section key={group} aria-label={group}>
+        <h3>{group}</h3>
+        <dl className="teaching-shortcuts">{shortcuts.filter((item) => item.group === group && (item.roles as readonly string[]).includes(role)).map((item) =>
+          <div key={item.id}><dt><kbd>{item.keys.join(' / ').replaceAll('mod', 'Ctrl/?')}</kbd></dt><dd>{item.label}</dd></div>)}
+        </dl>
+      </section>)}
+      <Button onClick={() => setOpen(false)}>Close shortcuts</Button>
     </Dialog>
   </>;
 }

@@ -15,6 +15,7 @@ import { penColours, publish, removeSelection, Swatches } from './TrainerBoardCo
 import { trainerStrings as copy } from './trainerStrings';
 import { Balloon } from './widgets/SharedWidgets';
 import { TeachingTools } from './TeachingTools';
+import { shortcutLabel } from '../board/shortcuts';
 
 const tools = { pen: PenLine, eraser: Eraser, hand: Hand, select: MousePointer2 };
 const permissionKeys: Array<keyof ToolAccess> = ['select', 'drag', 'draw', 'view'];
@@ -84,7 +85,7 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
         <MediaSettings devices={devices} />
         <TeachingTools rt={rt} trainer />
         <span className="dock-separator" aria-hidden />
-        {Object.entries(tools).map(([id, Icon]) => <IconButton key={id} label={copy.tools[id as keyof typeof tools]} aria-pressed={currentTool === id}
+        {Object.entries(tools).map(([id, Icon]) => <IconButton key={id} label={shortcutLabel(id as keyof typeof tools)} aria-pressed={currentTool === id}
           data-testid={`tool-${id}`} onClick={() => board().setTool(id as BoardTool)}><Icon aria-hidden /></IconButton>)}
         <Group label={copy.penStyle} icon={<Palette aria-hidden />} testId="pen-style-popover">
           <h3 className="session-pop-title">{copy.penColour}</h3>
@@ -96,8 +97,8 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
           <input aria-label={copy.eraserSize} className="session-range" type="range" min="12" max="100" value={eraserSize}
             onChange={(event) => board().setEraserSizePx(event.target.valueAsNumber)} />
         </Group>
-        <IconButton label={copy.undo} title="Undo (Ctrl/⌘ + Z)" data-testid="undo-btn" disabled={undoCount === 0} onClick={() => performUndo(rt.boardStore, rt.send)}><Undo2 aria-hidden /></IconButton>
-        <IconButton label={copy.redo} title="Redo (Ctrl/⌘ + Shift + Z)" data-testid="redo-btn" disabled={redoCount === 0} onClick={() => performRedo(rt.boardStore, rt.send)}><Redo2 aria-hidden /></IconButton>
+        <IconButton label={copy.undo} title={shortcutLabel('undo')} data-testid="undo-btn" disabled={undoCount === 0} onClick={() => performUndo(rt.boardStore, rt.send)}><Undo2 aria-hidden /></IconButton>
+        <IconButton label={copy.redo} title={shortcutLabel('redo')} data-testid="redo-btn" disabled={redoCount === 0} onClick={() => performRedo(rt.boardStore, rt.send)}><Redo2 aria-hidden /></IconButton>
         <span className="dock-separator" aria-hidden />
         <Group label={copy.access} icon={<UserRound aria-hidden />} testId="learner-access-popover">
           {permissionKeys.map((key) => <ToggleRow key={key} label={copy.permissions[key]} checked={access[key]} onChange={() => togglePermission(key)} testId={`toggle-learner-${key}`} />)}

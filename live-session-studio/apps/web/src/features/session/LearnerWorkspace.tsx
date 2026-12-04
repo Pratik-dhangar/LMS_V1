@@ -19,7 +19,9 @@ import { MessageIsland } from './widgets/MessageIsland';
 import { SharedWidgets } from './widgets/SharedWidgets';
 import { widgetCopy } from './widgets/widgetsStrings';
 import './sessionWorkspace.css';
-import { TeachingTools } from './TeachingTools';
+import { ShortcutHelp, TeachingTools } from './TeachingTools';
+import { useTrainerKeys } from './TrainerBoardControls';
+import { shortcutLabel } from '../board/shortcuts';
 
 const copy = {
   rotate: 'Rotate your device',
@@ -52,6 +54,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   media: SessionMedia;
   onLeave: () => void;
 }) {
+  useTrainerKeys(rt);
   const access = useStore(rt.boardStore, (state) => state.toolAccess);
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const color = useStore(rt.boardStore, (state) => state.penColor);
@@ -70,7 +73,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   const hasFullscreen = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
 
   useEffect(() => {
-    if (((tool === 'pen' || tool === 'highlighter') && !access.draw) || (tool === 'hand' && !access.view)) rt.boardStore.getState().setTool('select');
+    if (((tool === 'pen' || tool === 'highlighter' || tool === 'laser') && !access.draw) || (tool === 'hand' && !access.view)) rt.boardStore.getState().setTool('select');
   }, [rt, access, tool]);
 
   useEffect(() => {
@@ -116,7 +119,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
       <header className="session-bar learner-bar" inert={blocked}>
         <strong>{sessionStrings.studio}</strong>
         <Pill role="status" data-testid="connection-status" data-state={connectionStatus}>{sessionStrings.connection[connectionStatus]}</Pill>
-        <div className="session-bar-actions"><ThemeButton /></div>
+        <div className="session-bar-actions"><ShortcutHelp trainer={false} /><ThemeButton /></div>
       </header>
       <main className="session-stage learner-stage">
         <div className="learner-interactive" inert={blocked}>
@@ -137,12 +140,12 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
         {access.view && movedAway && <Button className="learner-return" data-testid="back-to-trainer-btn"
           onClick={() => rt.viewSync.backToTrainerView()}>{sessionStrings.backToTrainer}</Button>}
         {(access.select || access.draw || access.view) && <div className="learner-tools" role="group" aria-label={copy.boardTools}>
-          {access.select && <IconButton label={copy.select} aria-pressed={tool === 'select'} data-testid="tool-select"
+          {access.select && <IconButton label={copy.select} title={shortcutLabel('select')} aria-pressed={tool === 'select'} data-testid="tool-select"
             onClick={() => rt.boardStore.getState().setTool('select')}><MousePointer2 aria-hidden /></IconButton>}
-          {access.view && <IconButton label={copy.hand} aria-pressed={tool === 'hand'} data-testid="tool-hand"
+          {access.view && <IconButton label={copy.hand} title={shortcutLabel('hand')} aria-pressed={tool === 'hand'} data-testid="tool-hand"
             onClick={() => rt.boardStore.getState().setTool('hand')}><Hand aria-hidden /></IconButton>}
           {access.draw && <div className="learner-palette" data-testid="learner-palette">
-            <IconButton label={copy.pen} aria-pressed={tool === 'pen'} data-testid="tool-pen"
+            <IconButton label={copy.pen} title={shortcutLabel('pen')} aria-pressed={tool === 'pen'} data-testid="tool-pen"
               onClick={() => rt.boardStore.getState().setTool('pen')}><PenLine aria-hidden /></IconButton>
             <Popover label={copy.penColor} side="right" open={paletteOpen} onOpenChange={setPaletteOpen} trigger={
               <IconButton label={copy.penColor} className="session-swatch"

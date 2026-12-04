@@ -1,4 +1,4 @@
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 export interface RoomAndPair {
   roomId: string;
@@ -50,4 +50,15 @@ export async function createRoomAndPair(apiBaseUrl = getE2EApiUrl(), admit = tru
   }
 
   return { roomId, trainerToken, learnerToken, learnerJoinCode, apiBaseUrl };
+}
+
+export async function resetStudioZoom(page: Page) {
+  await page.getByRole('button', { name: 'Zoom presets', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset zoom to 100 percent', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expectZoomSettled(page);
+}
+
+async function expectZoomSettled(page: Page) {
+  await page.waitForFunction(() => Math.abs((window.__SESSION_RUNTIME__?.boardStore.getState().camera.scale ?? 0) - 1) < .00001);
 }

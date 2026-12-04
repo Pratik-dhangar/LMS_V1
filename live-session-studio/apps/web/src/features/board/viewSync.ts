@@ -6,7 +6,8 @@ import type {
   ViewUpdatePayload,
 } from '@live-session-studio/protocol';
 import type { BoardState } from './boardStore';
-import { toView } from './camera';
+import { fit, toView } from './camera';
+import { animateCamera } from './viewAnimation';
 import type { RelayPayloadMap, RelayableMessageType } from './loopbackRelay';
 
 export const VIEW_THROTTLE_MS = 33; // ~30 updates/sec
@@ -54,6 +55,14 @@ export class ViewSyncController {
 
   private viewInfoTimer: ReturnType<typeof setTimeout> | null = null;
   private lastViewInfoSentAt = -Infinity;
+  private cancelAnimation: (() => void) | null = null;
+  private animationTarget: ViewRect | null = null;
+
+  getProgrammaticView(): ViewRect | null { return this.animationTarget; }
+
+  finishProgrammaticView(): void {
+    if (this.animationTarget) this.animateToView(this.animationTarget, 0);
+  }
 
   constructor(options: ViewSyncOptions) {
     this.store = options.store;
@@ -80,6 +89,9 @@ export class ViewSyncController {
 
   /** Called by pointer/wheel router when a local pan/zoom gesture starts. */
   notifyLocalGestureStart(): void {
+    this.cancelAnimation?.();
+    this.cancelAnimation = null;
+    this.animationTarget = null;
     if (!this.isGesturing) {
       this.vc = Math.max(this.vc, this.highestRemoteVcSeen) + 1;
     }
@@ -171,6 +183,27 @@ export class ViewSyncController {
     this.emitViewInfoNow();
   }
 
+  /** Shared by presets, match view and the future PDF Fit page action. */
+  animateToView(view: ViewRect, duration = 250, force = false): void {
+    this.cancelAnimation?.();
+    if (this.trailingTimer !== null) clearTimeout(this.trailingTimer);
+    this.trailingTimer = null;
+    this.pendingRemoteView = null;
+    this.isGesturing = false;
+    this.vc = Math.max(this.vc, this.highestRemoteVcSeen) + 1;
+    const { viewport } = this.store.getState();
+    this.animationTarget = view;
+    this.cancelAnimation = animateCamera(this.store, fit(view, viewport.width, viewport.height), duration, () => {
+      this.animationTarget = null;
+      const state = this.store.getState();
+      this.send(this.role, 'view_update', {
+        ...toView(state.camera, state.viewport.width, state.viewport.height),
+        vc: this.vc, smooth: true, ...(force ? { force: true } : {}),
+      });
+      this.notifyLearnerViewChanged();
+    });
+  }
+
   /** Handle an incoming protocol message from the peer. */
   handleIncoming(msg: ProtocolMessage): void {
     const state = this.store.getState();
@@ -227,11 +260,23 @@ export class ViewSyncController {
     }
 
     if (msg.type === 'view_update') {
-      const view: ViewRect = msg.payload;
+      const view: ViewUpdatePayload = msg.payload;
       const remoteVc = typeof view.vc === 'number' ? view.vc : 0;
       const fromRole: Role = msg.from ?? (this.role === 'trainer' ? 'learner' : 'trainer');
       if (remoteVc > this.highestRemoteVcSeen) {
         this.highestRemoteVcSeen = remoteVc;
+      }
+      if (view.force && this.role === 'learner' && msg.from === 'trainer') {
+        this.vc = Math.max(this.vc, remoteVc);
+        this.pendingRemoteView = null;
+        this.isGesturing = false;
+        if (this.trailingTimer !== null) clearTimeout(this.trailingTimer);
+        this.trailingTimer = null;
+        state.setLastTrainerView(view);
+        state.setLearnerMovedAway(false);
+        state.setToastMessage('Your trainer brought you to their view.');
+        this.applyRemoteViewInternal(view, 300);
+        return;
       }
 
       if (this.role === 'learner') {
@@ -273,6 +318,7 @@ export class ViewSyncController {
   }
 
   dispose(): void {
+    this.cancelAnimation?.();
     if (this.trailingTimer !== null) {
       clearTimeout(this.trailingTimer);
       this.trailingTimer = null;
@@ -283,7 +329,14 @@ export class ViewSyncController {
     }
   }
 
-  private applyRemoteViewInternal(view: ViewRect): void {
+  private applyRemoteViewInternal(view: ViewUpdatePayload, duration = 250): void {
+    this.cancelAnimation?.();
+    this.animationTarget = null;
+    if (view.smooth) {
+      const { viewport } = this.store.getState();
+      this.cancelAnimation = animateCamera(this.store, fit(view, viewport.width, viewport.height), duration, () => this.notifyLearnerViewChanged());
+      return;
+    }
     this.isApplyingRemote = true;
     try {
       this.store.getState().fitView(view);

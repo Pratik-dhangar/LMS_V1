@@ -90,6 +90,7 @@ export function sendClearBoard(
     color: st.color,
     width: st.width,
     author: st.author,
+      tool: st.tool,
   }));
   const prevObjects = s.objects.map((o) => ({ ...o }));
   s.optimisticClear(scope);
@@ -140,12 +141,14 @@ export function performUndo(store: StoreApi<BoardState>, send: SendRelayFn): boo
         entry.stroke.color,
         entry.stroke.width,
         entry.stroke.author,
+        entry.stroke.tool,
       );
       send('trainer', 'stroke_commit', {
         id: entry.stroke.id,
         pts: entry.stroke.pts,
         color: entry.stroke.color,
         width: entry.stroke.width,
+        tool: entry.stroke.tool,
       });
     }
   } else if (entry.kind === 'object_update') {
@@ -197,12 +200,14 @@ export function performRedo(store: StoreApi<BoardState>, send: SendRelayFn): boo
       entry.stroke.color,
       entry.stroke.width,
       entry.stroke.author,
+      entry.stroke.tool,
     );
     send('trainer', 'stroke_commit', {
       id: entry.stroke.id,
       pts: entry.stroke.pts,
       color: entry.stroke.color,
       width: entry.stroke.width,
+      tool: entry.stroke.tool,
     });
   } else if (entry.kind === 'object_add') {
     if (entry.removedIds) {

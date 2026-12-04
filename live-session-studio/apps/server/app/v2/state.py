@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 TRAINER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
     "cursor",
     "bring_view",
+    "signal_ack",
     "prompt",
     "qa_open",
     "qa_close",
@@ -57,6 +58,7 @@ TRAINER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
 LEARNER_EPHEMERAL_TOPICS: frozenset[str] = frozenset({
     "cursor",
     "learner_signal",
+    "signal",
     "qa_answer",
     "qa_submit",
     "sticker_pop",
@@ -418,6 +420,7 @@ class InMemoryRoomState:
             "color": str(stroke_data.get("color", "#000000")),
             "width": width,
             "author": author,
+            "tool": str(stroke_data.get("tool", "pen")),
         }
         self.deleted_strokes.pop(stroke_id, None)
         self.strokes[stroke_id] = stroke_record
@@ -505,6 +508,8 @@ class SessionConnection:
         self.role = role
         self.sub = sub
         self.connected_at = time.time()
+        self.cursor_times: deque[float] = deque()
+        self.signal_times: dict[str, float] = {}
         self.closed = False
         self._loop: asyncio.AbstractEventLoop | None = None
 

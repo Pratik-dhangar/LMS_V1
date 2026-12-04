@@ -138,7 +138,7 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
       if (msg.type === 'stroke_begin') {
         rt.boardStore
           .getState()
-          .beginLiveStroke(msg.payload.id, msg.payload.color, msg.payload.width, msg.from ?? 'trainer');
+          .beginLiveStroke(msg.payload.id, msg.payload.color, msg.payload.width, msg.from ?? 'trainer', [], msg.payload.tool);
         return;
       }
       if (msg.type === 'stroke_points') {

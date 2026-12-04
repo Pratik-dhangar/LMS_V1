@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authenticateContext, createRoomAndPair } from './helpers';
+import { authenticateContext, createRoomAndPair, resetStudioZoom } from './helpers';
 
 test('shares teaching gestures, shapes, highlighter, signals and a forced trainer view', async ({ browser }) => {
   test.skip(process.env.TRANSPORT !== 'server', 'Requires the session server');
@@ -37,10 +37,10 @@ test('shares teaching gestures, shapes, highlighter, signals and a forced traine
       await t.mouse.move(780, 390, { steps: 5 });
       await t.mouse.up();
       await t.keyboard.up('Shift');
-      await expect(l.getByAltText(title, { exact: true })).toBeVisible();
+      await expect(l.getByRole('img', { name: title, exact: true })).toBeVisible();
     }
     await t.getByRole('button', { name: 'Zoom to selection', exact: true }).click();
-    await t.getByRole('button', { name: 'Reset zoom to 100 percent' }).click();
+    await resetStudioZoom(t);
     await t.keyboard.press('m');
     await t.mouse.move(620, 420);
     await t.mouse.down();
@@ -58,10 +58,10 @@ test('shares teaching gestures, shapes, highlighter, signals and a forced traine
       board.panBy(300, 100);
       board.setLearnerMovedAway(true);
     });
-    await t.getByRole('button', { name: 'Bring learner to my view', exact: true }).click();
+    await t.getByRole('button', { name: 'Bring learner here', exact: true }).click();
     await expect.poll(() => l.evaluate(() => window.__SESSION_RUNTIME__!.boardStore.getState().learnerMovedAway)).toBe(false);
     await l.reload();
-    await expect(l.getByAltText('rectangle', { exact: true })).toBeVisible();
+    await expect(l.getByRole('img', { name: 'rectangle', exact: true })).toBeVisible();
     await expect.poll(highlighter).toBe('rgba(250, 204, 21, 0.28)');
     await expect(l.locator('.teaching-cursor-name')).toHaveCount(0);
   } finally {

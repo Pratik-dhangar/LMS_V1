@@ -73,6 +73,7 @@ export interface Stroke {
   color: string;
   width: number;
   author: Role;
+  tool?: 'pen' | 'highlighter';
 }
 
 export interface ImageObj {
@@ -165,13 +166,30 @@ export interface BucketObj {
   color: string;
 }
 
-export type BoardObject = ImageObj | PdfObj | VideoObj | YoutubeObj | TextObj | BucketObj;
+export interface ShapeObj extends Omit<ImageObj, 'kind' | 'src' | 'title' | 'framed'> {
+  kind: 'shape';
+  shape: 'rect' | 'ellipse' | 'triangle';
+  stroke: string;
+  fill: string | null;
+  strokeWidth: number;
+  label?: string;
+}
+
+export interface ArrowObj extends Omit<ImageObj, 'kind' | 'src' | 'title' | 'framed'> {
+  kind: 'arrow';
+  dir: 'tl-br' | 'tr-bl' | 'br-tl' | 'bl-tr';
+  head: 'end' | 'both' | 'none';
+  stroke: string;
+  strokeWidth: number;
+}
+
+export type BoardObject = ImageObj | PdfObj | VideoObj | YoutubeObj | TextObj | BucketObj | ShapeObj | ArrowObj;
 
 export interface StrokeBeginPayload {
   id: string;
   color: string;
   width: number;
-  tool: 'pen';
+  tool: 'pen' | 'highlighter';
 }
 
 export interface StrokePointsPayload {
@@ -184,6 +202,7 @@ export interface StrokeCommitPayload {
   pts: number[];
   color: string;
   width: number;
+  tool?: 'pen' | 'highlighter';
 }
 
 export interface StrokeFragment {
@@ -227,6 +246,8 @@ export interface ViewUpdatePayload {
   w: number;
   h: number;
   vc?: number;
+  force?: boolean;
+  smooth?: boolean;
 }
 
 export type ToolAccessPayload = ToolAccess;

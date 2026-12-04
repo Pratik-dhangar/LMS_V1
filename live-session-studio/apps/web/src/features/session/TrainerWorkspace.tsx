@@ -21,6 +21,7 @@ import { trainerStrings as copy } from './trainerStrings';
 import type { TransportStatus } from './transport';
 import { SharedWidgets } from './widgets/SharedWidgets';
 import './sessionWorkspace.css';
+import { ShortcutHelp } from './TeachingTools';
 
 type Props = {
   rt: SessionRuntime;
@@ -97,6 +98,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
   }, [connectionStatus, peerState, roomId, token]);
 
   const addBucket = (color: string) => {
+    rt.viewSync.finishProgrammaticView();
     const state = rt.boardStore.getState();
     const view = toView(state.camera, state.viewport.width, state.viewport.height);
     const buckets = state.objects.filter((object): object is BucketObj => object.kind === 'bucket');
@@ -122,6 +124,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
         <SessionClock createdAt={startedAt} />
         <Pill role="status" data-testid="connection-status" data-state={connectionStatus}>{sessionStrings.connection[connectionStatus]}</Pill>
         <div className="session-bar-actions">
+          <ShortcutHelp trainer />
           <Button aria-pressed={freeze} onClick={() => publish(rt, 'freeze', { frozen: !freeze })}>
             {freeze ? <Unlock aria-hidden /> : <Lock aria-hidden />}{freeze ? copy.unfreeze : copy.freeze}
           </Button>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authenticateContext, createRoomAndPair } from './helpers';
+import { authenticateContext, createRoomAndPair, resetStudioZoom } from './helpers';
 
 const viewports = [
   { width: 1440, height: 900 }, { width: 1024, height: 768 },
@@ -64,8 +64,8 @@ for (const viewport of viewports) {
       await expect(page.getByAltText('Banana')).toBeHidden();
       await page.keyboard.press('ControlOrMeta+Shift+z');
       await expect(page.getByAltText('Banana')).toBeVisible();
-      await page.getByRole('button', { name: 'Reset zoom to 100 percent' }).click();
-      await expect(page.getByRole('button', { name: 'Reset zoom to 100 percent' })).toHaveText('100%');
+      await resetStudioZoom(page);
+      await expect(page.getByRole('button', { name: 'Zoom presets', exact: true })).toHaveText('100%');
     } finally {
       await context.close();
     }
@@ -81,8 +81,8 @@ test('spawns the same visible bucket size at different zooms and keeps labels re
     const page = await context.newPage();
     await page.goto(`/session/${roomId}`);
     await expect(page.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
-    const reset = page.getByRole('button', { name: 'Reset zoom to 100 percent' });
-    await reset.click();
+    const reset = page.getByRole('button', { name: 'Zoom presets', exact: true });
+    await resetStudioZoom(page);
     const spawn = async () => {
       await page.getByTestId('bucket-popover').click();
       await page.getByTestId('add-bucket').click();
@@ -106,7 +106,7 @@ test('spawns the same visible bucket size at different zooms and keeps labels re
     expect(zoomed.height).toBeCloseTo(size.height, 0);
     expect((await label(1).boundingBox())!.height).toBeCloseTo(labelHeight, 0);
 
-    await reset.click();
+    await resetStudioZoom(page);
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
     await spawn();
     await expect(label(2)).toHaveText('Bucket 3');

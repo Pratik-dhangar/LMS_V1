@@ -13,7 +13,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from app.core.config import settings
-from app.protocol.generated import ErrorCode, MessageType, PeerState, Role
+from app.protocol.generated import BoardObject, ErrorCode, MessageType, PeerState, Role
 from app.protocol.models import validate_typed_message
 from app.v2.auth import consume_ws_ticket, verify_room_token
 from app.v2.logging_utils import v2_log
@@ -178,6 +178,14 @@ async def live_session_ws(
                 await websocket.close(code=4408, reason="Heartbeat timeout")
                 break
 
+            if data.get("type") == "ephemeral" and isinstance(data.get("payload"), dict) and data["payload"].get("topic") == "cursor":
+                now = time.monotonic()
+                while conn.cursor_times and conn.cursor_times[0] <= now - 1:
+                    conn.cursor_times.popleft()
+                if len(conn.cursor_times) >= 40:
+                    continue
+                conn.cursor_times.append(now)
+
             # Rate limit check
             allowed, emit_rate_err = conn.check_rate_limit()
             if not allowed:
@@ -337,6 +345,13 @@ async def live_session_ws(
                 client_rev = int(payload_dict["rev"])
                 patch = dict(payload_dict.get("patch", {}))
                 allowed_keys = LEARNER_ALLOWED_PATCH_KEYS if participant_role == "learner" else None
+                existing = room_state.objects.get(obj_id)
+                if existing and existing.get("kind") in {"shape", "arrow"}:
+                    try:
+                        BoardObject.model_validate({**existing, **patch})
+                    except ValidationError:
+                        await conn.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, "Invalid shape or arrow update", client_id))
+                        continue
 
                 _updated_obj, err_code, current_obj, obj_rev = room_state.update_object(
                     obj_id,
@@ -445,6 +460,12 @@ async def live_session_ws(
 
             # ---------------- VIEW UPDATE ----------------
             elif msg_type == MessageType.view_update:
+                if any(key in payload_dict and not isinstance(payload_dict[key], bool) for key in ("force", "smooth")):
+                    await conn.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, "View flags must be booleans", client_id))
+                    continue
+                if participant_role == "learner" and payload_dict.get("force") is True:
+                    await conn.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Only trainer can force a view", client_id))
+                    continue
                 if participant_role == "learner" and not tool_access.get("view", True):
                     await conn.send_json(
                         make_error(ErrorCode.ERR_FORBIDDEN, "View pan/zoom permission disabled", client_id)
@@ -486,30 +507,42 @@ async def live_session_ws(
                     )
                     continue
 
-                if topic in {"cursor", "bring_view", "learner_signal"}:
+                if topic in {"cursor", "bring_view", "learner_signal", "signal", "signal_ack"}:
                     valid = isinstance(ephemeral_data, dict)
                     if valid and topic == "cursor":
-                        valid = isinstance(ephemeral_data.get("visible"), bool)
-                        if ephemeral_data.get("visible") is True:
-                            valid = valid and isinstance(ephemeral_data.get("laser"), bool) and all(
+                        cursor_state = ephemeral_data.get("state")
+                        valid = isinstance(cursor_state, str) and cursor_state in {"move", "laser", "hide"}
+                        if cursor_state != "hide":
+                            valid = valid and all(
                                 type(ephemeral_data.get(key)) in (int, float)
                                 and math.isfinite(ephemeral_data[key]) and abs(ephemeral_data[key]) <= 1e9
                                 for key in ("x", "y")
                             )
+                        if participant_role == "learner" and cursor_state == "laser" and not tool_access.get("draw", True):
+                            await conn.send_json(make_error(ErrorCode.ERR_FORBIDDEN, "Laser permission disabled", client_id))
+                            continue
                     elif valid and topic == "bring_view":
                         valid = all(
                             type(ephemeral_data.get(key)) in (int, float) and math.isfinite(ephemeral_data[key])
                             for key in ("cx", "cy", "w", "h")
                         ) and ephemeral_data.get("w", 0) > 0 and ephemeral_data.get("h", 0) > 0
-                    elif valid:
+                    elif valid and topic == "learner_signal":
                         valid = isinstance(ephemeral_data.get("signal"), str) and ephemeral_data["signal"] in {"done", "help", "happy", "unsure"}
+                    elif valid:
+                        kind = ephemeral_data.get("kind")
+                        valid = isinstance(kind, str) and kind in {"done", "help", "mood"}
+                        if topic == "signal" and kind == "mood":
+                            mood = ephemeral_data.get("mood")
+                            valid = valid and isinstance(mood, str) and mood in {"happy", "okay", "sad", "tired"}
                     if not valid:
                         await conn.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, "Invalid teaching event", client_id))
                         continue
                     allowed_keys = {
-                        "cursor": {"x", "y", "visible", "laser"},
+                        "cursor": {"x", "y", "state", "tool"},
                         "bring_view": {"cx", "cy", "w", "h"},
                         "learner_signal": {"signal"},
+                        "signal": {"kind", "mood"},
+                        "signal_ack": {"kind"},
                     }[topic]
                     ephemeral_data = {key: value for key, value in ephemeral_data.items() if key in allowed_keys}
                     ephemeral_data["displayName"] = (
@@ -517,6 +550,12 @@ async def live_session_ws(
                         if participant_role == "learner" else "Trainer"
                     )
                     outbound_msg["payload"]["data"] = ephemeral_data
+                    if topic == "signal":
+                        kind = str(ephemeral_data["kind"])
+                        now = time.monotonic()
+                        if now - conn.signal_times.get(kind, -math.inf) < 3:
+                            continue
+                        conn.signal_times[kind] = now
 
                 if topic == "media_state_peer" and (
                     not isinstance(ephemeral_data, dict)

@@ -106,6 +106,14 @@
         },
         "author": {
           "$ref": "#/definitions/Role"
+        },
+        "tool": {
+          "type": "string",
+          "enum": [
+            "pen",
+            "highlighter"
+          ],
+          "default": "pen"
         }
       },
       "required": [
@@ -511,6 +519,12 @@
         },
         {
           "$ref": "#/definitions/BucketObj"
+        },
+        {
+          "$ref": "#/definitions/ShapeObj"
+        },
+        {
+          "$ref": "#/definitions/ArrowObj"
         }
       ]
     },
@@ -529,7 +543,11 @@
         },
         "tool": {
           "type": "string",
-          "const": "pen"
+          "enum": [
+            "pen",
+            "highlighter"
+          ],
+          "default": "pen"
         }
       },
       "required": [
@@ -579,6 +597,14 @@
         "width": {
           "type": "number",
           "minimum": 0
+        },
+        "tool": {
+          "type": "string",
+          "enum": [
+            "pen",
+            "highlighter"
+          ],
+          "default": "pen"
         }
       },
       "required": [
@@ -592,22 +618,66 @@
     "StrokeFragment": {
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "sourceId": { "type": "string", "minLength": 1 },
-        "pts": { "type": "array", "items": { "type": "number" }, "minItems": 2 }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pts": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2
+        }
       },
-      "required": ["id", "sourceId", "pts"],
+      "required": [
+        "id",
+        "sourceId",
+        "pts"
+      ],
       "additionalProperties": false
     },
     "StrokeEditPayload": {
       "type": "object",
       "properties": {
-        "removeIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 2000 },
-        "restoreIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 2000 },
-        "fragments": { "type": "array", "items": { "$ref": "#/definitions/StrokeFragment" }, "maxItems": 2000 },
-        "strokes": { "type": "array", "items": { "$ref": "#/definitions/Stroke" }, "maxItems": 4000 }
+        "removeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 2000
+        },
+        "restoreIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 2000
+        },
+        "fragments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StrokeFragment"
+          },
+          "maxItems": 2000
+        },
+        "strokes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Stroke"
+          },
+          "maxItems": 4000
+        }
       },
-      "required": ["removeIds"],
+      "required": [
+        "removeIds"
+      ],
       "additionalProperties": false
     },
     "ObjectAddPayload": {
@@ -692,9 +762,13 @@
         },
         "objects": {
           "type": "array",
-          "items": { "$ref": "#/definitions/BoardObject" }
+          "items": {
+            "$ref": "#/definitions/BoardObject"
+          }
         },
-        "includeObjects": { "type": "boolean" }
+        "includeObjects": {
+          "type": "boolean"
+        }
       },
       "required": [
         "ids"
@@ -722,6 +796,12 @@
           "type": "integer",
           "minimum": 0,
           "description": "Lamport view clock counter"
+        },
+        "force": {
+          "type": "boolean"
+        },
+        "smooth": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -867,8 +947,14 @@
         "state": {
           "$ref": "#/definitions/PeerState"
         },
-        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "left": { "type": "boolean" }
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "left": {
+          "type": "boolean"
+        }
       },
       "required": [
         "role",
@@ -932,6 +1018,162 @@
         "type",
         "ts",
         "payload"
+      ],
+      "additionalProperties": false
+    },
+    "ShapeObj": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "shape"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "rect",
+            "ellipse",
+            "triangle"
+          ]
+        },
+        "stroke": {
+          "type": "string"
+        },
+        "fill": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 0
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "shape",
+        "stroke",
+        "fill",
+        "strokeWidth"
+      ],
+      "additionalProperties": false
+    },
+    "ArrowObj": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "arrow"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bucketId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dir": {
+          "type": "string",
+          "enum": [
+            "tl-br",
+            "tr-bl",
+            "br-tl",
+            "bl-tr"
+          ]
+        },
+        "head": {
+          "type": "string",
+          "enum": [
+            "end",
+            "both",
+            "none"
+          ]
+        },
+        "stroke": {
+          "type": "string"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z",
+        "rev",
+        "dir",
+        "head",
+        "stroke",
+        "strokeWidth"
       ],
       "additionalProperties": false
     }

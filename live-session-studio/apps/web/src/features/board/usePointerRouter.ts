@@ -11,6 +11,7 @@ import {
 } from './bucketLayout';
 import { screenToWorld } from './camera';
 import { clipStrokes } from './eraser';
+import { isTypingTarget, shortcutForEvent } from './shortcuts';
 import type { SendRelayFn, ViewSyncController } from './viewSync';
 
 export const STROKE_BATCH_MS = 50;
@@ -190,12 +191,13 @@ export function usePointerRouter(
         live.pts.length === 2
           ? [live.pts[0] ?? 0, live.pts[1] ?? 0, live.pts[0] ?? 0, live.pts[1] ?? 0]
           : [...live.pts];
-      state.commitLiveStroke(id, committedPts, live.color, live.width, live.author);
+      state.commitLiveStroke(id, committedPts, live.color, live.width, live.author, live.tool);
       send?.(state.role, 'stroke_commit', {
         id,
         pts: committedPts,
         color: live.color,
         width: live.width,
+        tool: live.tool,
       });
       if (state.role === 'trainer') {
         state.history.push({
@@ -206,6 +208,7 @@ export function usePointerRouter(
             color: live.color,
             width: live.width,
             author: live.author,
+            tool: live.tool,
           },
         });
         state.syncHistoryCounts();
@@ -217,9 +220,8 @@ export function usePointerRouter(
   // Track Space key for temporary hand/pan mode
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.code !== 'Space') return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (shortcutForEvent(e, store.getState().role) !== 'panHold' || isTypingTarget(e.target)) return;
+      e.preventDefault();
       spaceHeldRef.current = true;
     };
     const onKeyUp = (e: KeyboardEvent): void => {
@@ -350,12 +352,12 @@ export function usePointerRouter(
         activeStrokeIdRef.current = id;
         pendingStrokePtsRef.current = [worldPt.x, worldPt.y];
 
-        state.beginLiveStroke(id, color, worldWidth, state.role, [worldPt.x, worldPt.y]);
+        state.beginLiveStroke(id, color, worldWidth, state.role, [worldPt.x, worldPt.y], highlighting ? 'highlighter' : 'pen');
         send?.(state.role, 'stroke_begin', {
           id,
           color,
           width: worldWidth,
-          tool: 'pen',
+          tool: highlighting ? 'highlighter' : 'pen',
         });
         scheduleStrokeBatch();
         return;

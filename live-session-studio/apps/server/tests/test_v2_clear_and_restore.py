@@ -371,7 +371,7 @@ def test_stroke_edit_preserves_author_and_persists_both_versions():
             })
             restored = _drain_until_type(learner, "stroke_edit")["payload"]
             assert restored["strokes"] == [
-                {"id": "original", "pts": [0, 0, 100, 0], "color": "#abc", "width": 4, "author": "learner"}
+                {"id": "original", "pts": [0, 0, 100, 0], "color": "#abc", "width": 4, "author": "learner", "tool": "pen"}
             ]
 
 

@@ -216,6 +216,7 @@ export class FakeAuthority {
         color: p.color,
         width: p.width,
         author: from,
+        tool: p.tool ?? 'pen',
       };
       this.deletedStrokes.delete(p.id);
       this.strokes.set(p.id, saved);
@@ -482,13 +483,17 @@ export class FakeAuthority {
     }
 
     if (type === 'view_update') {
+      if (from === 'learner' && (payload as ViewUpdatePayload).force) {
+        return { toPeer: null, toSender: this.makeError(from, 'ERR_FORBIDDEN', 'Only trainer can force a view', ts, msgId) };
+      }
       if (from === 'learner' && !this.toolAccess.view) {
         return {
           toPeer: null,
           toSender: this.makeError(from, 'ERR_FORBIDDEN', 'View pan/zoom permission disabled', ts, msgId),
         };
       }
-      this.view = { ...(payload as ViewUpdatePayload) };
+      const { force: _force, smooth: _smooth, ...view } = payload as ViewUpdatePayload;
+      this.view = view;
       return { toPeer: validated, toSender: null };
     }
 

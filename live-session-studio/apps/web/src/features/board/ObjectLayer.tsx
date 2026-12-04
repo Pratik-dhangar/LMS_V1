@@ -1,6 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { ImageTile, RichTile } from '../session/assets/BoardMedia';
+import { ShapeCard } from './ShapeCard';
 import { assetCopy } from '../session/assets/assetStrings';
 import './boardObjects.css';
 import type { StoreApi } from 'zustand/vanilla';
@@ -260,6 +261,20 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
           const effW = derived ? derived.w : obj.w;
           const effH = derived ? derived.h : obj.h;
 
+          if (obj.kind === 'shape' || obj.kind === 'arrow') {
+            return <ShapeCard key={obj.id} object={{ ...obj, x: effX, y: effY, w: effW, h: effH }} trainer={isTrainer}
+              selected={isSelected} onLabel={(label) => {
+                if (send && isTrainer) {
+                  const previous = obj.kind === 'shape' ? obj.label : undefined;
+                  const updated = sendObjectUpdate(store, obj.id, { label }, send);
+                  if (updated) {
+                    store.getState().history.push({ kind: 'object_update', id: obj.id, expectedRev: updated.rev + 1,
+                      beforePatch: { label: previous ?? '' }, afterPatch: { label } });
+                    store.getState().syncHistoryCounts();
+                  }
+                }
+              }} />;
+          }
           if (obj.kind === 'bucket') {
             return (
               <BucketCard

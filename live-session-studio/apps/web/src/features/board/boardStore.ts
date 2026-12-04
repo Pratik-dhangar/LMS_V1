@@ -22,10 +22,10 @@ import { HistoryManager } from './history';
 import { BoardReplica, type BoardStroke } from './replica';
 
 export type { BoardStroke };
-export type BoardTool = 'select' | 'pen' | 'eraser' | 'hand' | 'laser' | 'highlighter' | 'rectangle' | 'ellipse' | 'arrow';
+export type BoardTool = 'select' | 'pen' | 'eraser' | 'hand' | 'laser' | 'highlighter' | 'rectangle' | 'ellipse' | 'triangle' | 'arrow' | 'line' | 'text';
 
 export interface LiveStroke extends BoardStroke {
-  tool: 'pen';
+  tool: 'pen' | 'highlighter';
 }
 
 export interface ViewportSize {
@@ -55,6 +55,8 @@ export interface BoardState {
   penColor: string;
   penWidthPx: number;
   eraserSizePx: number;
+  showPeerCursor: boolean;
+  setShowPeerCursor: (show: boolean) => void;
   viewport: ViewportSize;
   dirty: boolean;
   toastMessage: string | null;
@@ -97,6 +99,7 @@ export interface BoardState {
     width: number,
     author: Role,
     initialPts?: number[],
+    tool?: 'pen' | 'highlighter',
   ) => void;
   appendLiveStrokePoints: (id: string, pts: readonly number[]) => void;
   commitLiveStroke: (
@@ -105,6 +108,7 @@ export interface BoardState {
     color?: string,
     width?: number,
     author?: Role,
+    tool?: 'pen' | 'highlighter',
   ) => BoardStroke;
 
   // Authoritative replica & object mutations
@@ -210,6 +214,8 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     penColor: role === 'trainer' ? '#f43f5e' : '#38bdf8',
     penWidthPx: 4,
     eraserSizePx: 44,
+    showPeerCursor: true,
+    setShowPeerCursor: (showPeerCursor) => set({ showPeerCursor }),
     viewport: initialViewport,
     dirty: true,
     toastMessage: null,
@@ -314,7 +320,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     setLastTrainerView: (lastTrainerView) => set({ lastTrainerView }),
     setLearnerMovedAway: (learnerMovedAway) => set({ learnerMovedAway }),
 
-    beginLiveStroke: (id, color, strokeWidth, author, initialPts = []) => {
+    beginLiveStroke: (id, color, strokeWidth, author, initialPts = [], tool = 'pen') => {
       const pts = [...initialPts];
       const live: LiveStroke = {
         id,
@@ -322,7 +328,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         color,
         width: strokeWidth,
         author,
-        tool: 'pen',
+        tool,
         bounds: computeStrokeBounds(pts, strokeWidth),
       };
       set((s) => ({
@@ -354,7 +360,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       }));
     },
 
-    commitLiveStroke: (id, committedPts, color, strokeWidth, author) => {
+    commitLiveStroke: (id, committedPts, color, strokeWidth, author, tool) => {
       const state = get();
       const existing = state.liveStrokes[id];
       const finalColor = color ?? existing?.color ?? state.penColor;
@@ -375,6 +381,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         color: finalColor,
         width: finalWidth,
         author: finalAuthor,
+        tool: tool ?? existing?.tool ?? 'pen',
       };
       const committed = state.replica.applyLocalStrokeCommit(stroke);
 

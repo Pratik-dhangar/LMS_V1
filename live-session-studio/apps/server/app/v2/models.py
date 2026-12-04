@@ -105,6 +105,7 @@ class LSSBoardStroke(Base):
     color: Mapped[str] = mapped_column(String(50), nullable=False)
     width: Mapped[float] = mapped_column(Float, nullable=False)
     author: Mapped[str] = mapped_column(String(20), nullable=False)
+    tool: Mapped[str] = mapped_column(String(20), nullable=False, default="pen", server_default="pen")
     deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -119,6 +120,7 @@ class LSSBoardStroke(Base):
             "color": self.color,
             "width": float(self.width),
             "author": self.author,
+            "tool": self.tool,
         }
 
 

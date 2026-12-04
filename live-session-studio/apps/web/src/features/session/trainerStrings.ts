@@ -23,7 +23,6 @@ export const trainerStrings = {
   selfView: 'Show your video',
   hideSelfView: 'Hide your video',
   trainerTools: 'Trainer tools',
-  tools: { select: 'Select (V)', pen: 'Pen (P)', eraser: 'Eraser (E)', hand: 'Hand (H)' },
   undo: 'Undo',
   redo: 'Redo',
   penStyle: 'Colour and size',
