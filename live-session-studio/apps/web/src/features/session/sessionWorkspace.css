@@ -158,3 +158,5 @@ textarea.session-input { min-height: 90px; resize: vertical; }
   .trainer-device-notice h1 { font-size: 18px; font-weight: 700; }
   .trainer-device-notice p { color: var(--studio-muted); }
 }
+.session-signal-inbox { display: flex; align-items: center; gap: .5rem; }
+.session-signal-chip { display: flex; align-items: center; gap: .5rem; padding-left: .5rem; border-radius: var(--studio-radius, 12px); background: var(--studio-surface); }

@@ -82,6 +82,9 @@ export function contentBounds(state: BoardState, selected = false): BBox | undef
 export type ViewAction = number | 'reset' | 'fit' | 'selection' | '50' | '200' | 'match';
 
 export function moveBoardView(rt: SessionRuntime, action: ViewAction) {
+  const learnerView = rt.boardStore.getState().learnerView;
+  if (action === 'match' && !learnerView) return;
+  rt.boardStore.getState().setViewAspect(action === 'match' ? learnerView!.w / learnerView!.h : null);
   const state = rt.boardStore.getState();
   const { width, height } = state.viewport;
   const targetView = rt.viewSync.getProgrammaticView();
@@ -135,8 +138,8 @@ export function ZoomControls({ rt }: { rt: SessionRuntime }) {
         </div>
       </Popover>
       <IconButton label={copy.zoomIn} title={shortcutLabel('zoomIn')} onClick={() => updateView(1.25)}><Plus aria-hidden /></IconButton>
-      <IconButton label={copy.fit} onClick={() => updateView('fit')}><Frame aria-hidden /></IconButton>
-      <IconButton label="Zoom to selection" onClick={() => updateView('selection')}><Focus aria-hidden /></IconButton>
+      <IconButton label={copy.fit} title={shortcutLabel('fit')} onClick={() => updateView('fit')}><Frame aria-hidden /></IconButton>
+      <IconButton label="Zoom to selection" title={shortcutLabel('selection')} onClick={() => updateView('selection')}><Focus aria-hidden /></IconButton>
       <IconButton label="Bring learner here" onClick={() => {
         const state = rt.boardStore.getState();
         rt.viewSync.animateToView(toView(state.camera, state.viewport.width, state.viewport.height), 0, true);

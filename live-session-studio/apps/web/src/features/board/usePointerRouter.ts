@@ -1,6 +1,6 @@
 import React from 'react';
 import type { StoreApi } from 'zustand/vanilla';
-import type { BucketObj } from '@live-session-studio/protocol';
+import type { ArrowObj, BucketObj } from '@live-session-studio/protocol';
 import { sendObjectUpdate, sendStrokeEdit } from './boardActions';
 import type { BoardState } from './boardStore';
 import {
@@ -12,6 +12,9 @@ import {
 import { screenToWorld } from './camera';
 import { clipStrokes } from './eraser';
 import { isTypingTarget, shortcutForEvent } from './shortcuts';
+import { constrainLine, recognizeShape, resamplePoints } from './shapeRecognizer';
+import { arrowEndpoints, arrowFromEndpoints } from './arrowGeometry';
+import { canonicalStrokePoints } from './strokePoints';
 import type { SendRelayFn, ViewSyncController } from './viewSync';
 
 export const STROKE_BATCH_MS = 50;
@@ -121,9 +124,54 @@ export function usePointerRouter(
   const isPanningRef = React.useRef(false);
   const spaceHeldRef = React.useRef(false);
   const wheelEndTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const morphFrame = React.useRef<number>(0);
+  const rawStroke = React.useRef<number[]>([]);
+  const cleanStroke = React.useRef<number[] | null>(null);
+  const cancelSnap = React.useCallback(() => {
+    if (snapTimer.current !== null) clearTimeout(snapTimer.current);
+    snapTimer.current = null;
+    cancelAnimationFrame(morphFrame.current);
+  }, []);
+  React.useEffect(() => cancelSnap, [cancelSnap]);
+  const scheduleSnap = React.useCallback(() => {
+    cancelSnap();
+    snapTimer.current = setTimeout(() => {
+      const state = store.getState(), id = activeStrokeIdRef.current;
+      if (!id || !state.snapShapes || state.liveStrokes[id]?.tool !== 'pen' || (state.role === 'learner' && !state.toolAccess.draw)) return;
+      const result = recognizeShape(rawStroke.current, state.camera.scale);
+      if (!result) return;
+      cleanStroke.current = result.pts;
+      const count = Math.max(rawStroke.current.length, result.pts.length) / 2;
+      const from = resamplePoints(rawStroke.current, count), to = resamplePoints(result.pts, count);
+      const started = performance.now();
+      const morph = (now: number) => {
+        if (activeStrokeIdRef.current !== id) return;
+        const t = Math.min(1, (now - started) / 120);
+        store.getState().replaceLiveStrokePoints(id, t === 1 ? result.pts : from.map((n, i) => n + (to[i]! - n) * t));
+        if (t < 1) morphFrame.current = requestAnimationFrame(morph);
+      };
+      morphFrame.current = requestAnimationFrame(morph);
+    }, 450);
+  }, [store, cancelSnap]);
+  React.useEffect(() => store.subscribe(state => {
+    const id = activeStrokeIdRef.current;
+    if (!id || (state.role !== 'learner' || state.toolAccess.draw)) return;
+    activeStrokeIdRef.current = null;
+    cancelSnap();
+    if (batchTimerRef.current !== null) clearTimeout(batchTimerRef.current);
+    batchTimerRef.current = null;
+    pendingStrokePtsRef.current = [];
+    cleanStroke.current = null;
+    rawStroke.current = [];
+    const liveStrokes = { ...state.liveStrokes };
+    delete liveStrokes[id];
+    store.setState({ liveStrokes, dirty: true });
+  }), [store, cancelSnap]);
 
   // Eraser state
   const isErasingRef = React.useRef(false);
+  const arrowDrag = React.useRef<{ original: ArrowObj; index: number; fixed: PointerSample; patch: ReturnType<typeof arrowFromEndpoints>; lastSent: number; moved: boolean } | null>(null);
 
   // Object drag / resize state
   const activeDragRef = React.useRef<{
@@ -181,16 +229,17 @@ export function usePointerRouter(
   }, [flushStrokePoints]);
 
   const finishActiveStroke = React.useCallback((): void => {
+    cancelSnap();
     const id = activeStrokeIdRef.current;
     if (!id) return;
     flushStrokePoints();
     const state = store.getState();
     const live = state.liveStrokes[id];
     if (live) {
-      const committedPts =
+      const committedPts = canonicalStrokePoints(
         live.pts.length === 2
           ? [live.pts[0] ?? 0, live.pts[1] ?? 0, live.pts[0] ?? 0, live.pts[1] ?? 0]
-          : [...live.pts];
+          : [...(cleanStroke.current ?? live.pts)], live.width);
       state.commitLiveStroke(id, committedPts, live.color, live.width, live.author, live.tool);
       send?.(state.role, 'stroke_commit', {
         id,
@@ -215,7 +264,9 @@ export function usePointerRouter(
       }
     }
     activeStrokeIdRef.current = null;
-  }, [store, send, flushStrokePoints]);
+    cleanStroke.current = null;
+    rawStroke.current = [];
+  }, [store, send, flushStrokePoints, cancelSnap]);
 
   // Track Space key for temporary hand/pan mode
   React.useEffect(() => {
@@ -304,7 +355,8 @@ export function usePointerRouter(
       const el = containerRef.current;
       const targetNode = e.target as HTMLElement | null;
       const isLabelOrDouble =
-        e.detail >= 2 || Boolean(targetNode?.closest('[data-testid^="bucket-label-"]'));
+        e.detail >= 2 || Boolean(targetNode?.closest('[data-testid^="bucket-label-"]')) ||
+        Boolean(targetNode?.closest('.board-shape') && !targetNode.closest('[data-resize-handle], [data-arrow-endpoint]'));
       if (el && el.setPointerCapture && !isLabelOrDouble) {
         try {
           el.setPointerCapture(e.pointerId);
@@ -347,9 +399,11 @@ export function usePointerRouter(
         const worldPt = screenToWorld(state.camera, pt.x, pt.y);
         const id = crypto.randomUUID();
         const highlighting = state.tool === 'highlighter';
-        const worldWidth = Math.max(0.5, (highlighting ? 22 : state.penWidthPx) / state.camera.scale);
-        const color = highlighting ? 'rgba(250, 204, 21, 0.28)' : state.penColor;
+        const worldWidth = Math.max(0.5, state.penWidthPx * (highlighting ? 6 : 1) / state.camera.scale);
+        const color = highlighting ? state.highlighterColor : state.penColor;
         activeStrokeIdRef.current = id;
+        rawStroke.current = [worldPt.x, worldPt.y];
+        cleanStroke.current = null;
         pendingStrokePtsRef.current = [worldPt.x, worldPt.y];
 
         state.beginLiveStroke(id, color, worldWidth, state.role, [worldPt.x, worldPt.y], highlighting ? 'highlighter' : 'pen');
@@ -360,6 +414,7 @@ export function usePointerRouter(
           tool: highlighting ? 'highlighter' : 'pen',
         });
         scheduleStrokeBatch();
+        if (!highlighting) scheduleSnap();
         return;
       }
 
@@ -376,6 +431,16 @@ export function usePointerRouter(
         if (!canSelect) return;
 
         const targetEl = e.target as HTMLElement | null;
+        const endpoint = targetEl?.closest<HTMLElement>('[data-arrow-endpoint]');
+        if (endpoint && state.role === 'trainer') {
+          const object = state.replica.getObject(endpoint.dataset['arrowId'] ?? '');
+          if (object?.kind === 'arrow') {
+            const index = Number(endpoint.dataset['arrowEndpoint']);
+            const ends = arrowEndpoints(object);
+            arrowDrag.current = { original: { ...object }, index, fixed: ends[index === 0 ? 1 : 0]!, patch: arrowFromEndpoints(...ends), lastSent: 0, moved: false };
+          }
+          return;
+        }
         const resizeEl = targetEl?.closest('[data-resize-handle]') as HTMLElement | null;
         if (resizeEl && state.role === 'trainer') {
           const objId = resizeEl.getAttribute('data-resize-handle');
@@ -465,7 +530,7 @@ export function usePointerRouter(
         state.setSelection([]);
       }
     },
-    [store, containerRef, viewSync, send, finishActiveStroke, scheduleStrokeBatch],
+    [store, containerRef, viewSync, send, finishActiveStroke, scheduleStrokeBatch, scheduleSnap],
   );
 
   const onPointerMove = React.useCallback(
@@ -519,6 +584,17 @@ export function usePointerRouter(
       }
 
       const drag = activeDragRef.current;
+      const endpoint = arrowDrag.current;
+      if (endpoint && state.role === 'trainer') {
+        const world = screenToWorld(state.camera, next.x, next.y);
+        const end = e.shiftKey ? constrainLine(endpoint.fixed, world, Math.PI / 4) : world;
+        endpoint.patch = endpoint.index === 0 ? arrowFromEndpoints(end, endpoint.fixed) : arrowFromEndpoints(endpoint.fixed, end);
+        endpoint.moved = true;
+        if (send && Date.now() - endpoint.lastSent >= OBJECT_UPDATE_THROTTLE_MS) {
+          endpoint.lastSent = Date.now(); sendObjectUpdate(store, endpoint.original.id, endpoint.patch, send);
+        } else state.previewObjectUpdate(endpoint.original.id, endpoint.patch);
+        return;
+      }
       if (drag) {
         const worldPt = screenToWorld(state.camera, next.x, next.y);
         const dx = worldPt.x - drag.startWorldX;
@@ -562,7 +638,7 @@ export function usePointerRouter(
           drag.lastSentAt = now;
           sendObjectUpdate(store, drag.id, patch, send);
         } else {
-          state.optimisticUpdateObject(drag.id, patch);
+          state.previewObjectUpdate(drag.id, patch);
         }
         return;
       }
@@ -601,7 +677,7 @@ export function usePointerRouter(
           resize.lastSentAt = now;
           sendObjectUpdate(store, resize.id, patch, send);
         } else {
-          state.optimisticUpdateObject(resize.id, patch);
+          state.previewObjectUpdate(resize.id, patch);
         }
         return;
       }
@@ -616,12 +692,24 @@ export function usePointerRouter(
           const ly = live.pts[live.pts.length - 1] ?? 0;
           if ((worldPt.x - lx) ** 2 + (worldPt.y - ly) ** 2 < 0.25) return;
         }
-        state.appendLiveStrokePoints(activeId, [worldPt.x, worldPt.y]);
-        pendingStrokePtsRef.current.push(worldPt.x, worldPt.y);
+        cancelSnap();
+        rawStroke.current.push(worldPt.x, worldPt.y);
+        cleanStroke.current = null;
+        if (e.shiftKey && live.tool === 'pen') {
+          const start = { x: rawStroke.current[0]!, y: rawStroke.current[1]! };
+          const end = constrainLine(start, worldPt);
+          cleanStroke.current = [start.x, start.y, end.x, end.y];
+          state.replaceLiveStrokePoints(activeId, cleanStroke.current);
+          pendingStrokePtsRef.current.push(end.x, end.y);
+        } else {
+          state.replaceLiveStrokePoints(activeId, [...rawStroke.current]);
+          pendingStrokePtsRef.current.push(worldPt.x, worldPt.y);
+          if (live.tool === 'pen') scheduleSnap();
+        }
         scheduleStrokeBatch();
       }
     },
-    [store, containerRef, viewSync, send, scheduleStrokeBatch],
+    [store, containerRef, viewSync, send, scheduleStrokeBatch, cancelSnap, scheduleSnap],
   );
 
   const finishPointer = React.useCallback(
@@ -715,6 +803,20 @@ export function usePointerRouter(
               beforePatch: { w: resize.startW, h: resize.startH },
               afterPatch: finalPatch,
             });
+            state.syncHistoryCounts();
+          }
+        }
+      }
+      const endpoint = arrowDrag.current;
+      if (endpoint && pointers.size === 0) {
+        arrowDrag.current = null;
+        if (endpoint.moved && send) {
+          const state = store.getState();
+          const updated = sendObjectUpdate(store, endpoint.original.id, endpoint.patch, send);
+          if (updated) {
+            const { x, y, w, h, dir } = endpoint.original;
+            state.history.push({ kind: 'object_update', id: updated.id, expectedRev: updated.rev + 1,
+              beforePatch: { x, y, w, h, dir }, afterPatch: endpoint.patch });
             state.syncHistoryCounts();
           }
         }

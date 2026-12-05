@@ -9,21 +9,26 @@ export interface StrokeCanvasProps {
   showWorldGrid?: boolean;
 }
 
-function drawStroke(ctx: CanvasRenderingContext2D, stroke: BoardStroke, inkColor: string): void {
+export function drawStroke(ctx: CanvasRenderingContext2D, stroke: BoardStroke, inkColor: string): void {
   const pts = stroke.pts;
   if (pts.length < 2) return;
 
   const color = stroke.color === 'ink' ? inkColor : stroke.color;
+  ctx.globalAlpha = stroke.tool === 'highlighter' ? .35 : 1;
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
   ctx.lineWidth = stroke.width;
-  ctx.lineCap = 'round';
+  ctx.lineCap = stroke.tool === 'highlighter' ? 'butt' : 'round';
   ctx.lineJoin = 'round';
 
   const x0 = pts[0] ?? 0;
   const y0 = pts[1] ?? 0;
 
   if (pts.length === 2) {
+    if (stroke.tool === 'highlighter') {
+      ctx.fillRect(x0 - stroke.width / 2, y0 - stroke.width / 8, stroke.width, stroke.width / 4);
+      return;
+    }
     ctx.beginPath();
     ctx.arc(x0, y0, stroke.width * 0.5, 0, Math.PI * 2);
     ctx.fill();
@@ -171,6 +176,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
       }
 
       const path = state.eraserPath;
+      ctx.globalAlpha = 1;
       const eraserRadius = state.eraserSizePx / (2 * scale);
       if (path.length >= 2) {
         ctx.save();
@@ -205,6 +211,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
         }
       }
       if (path.length >= 2) {
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = inkColor;
         ctx.lineWidth = 1 / scale;
         ctx.beginPath();

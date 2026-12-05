@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2, MicOff, Minimize2, Settings, UserRound, VideoOff } from 'lucide-react';
-import { Button, Dialog, IconButton, Popover } from '../../../ui/primitives';
+import { Button, Dialog, IconButton, Popover, Toggle } from '../../../ui/primitives';
 import type { SessionMedia } from './usePeerConnection';
 import type { DeviceError, MediaDevices, MediaState } from './useMediaDevices';
 
@@ -27,7 +27,7 @@ const copy = {
   } satisfies Record<DeviceError, string>,
 } as const;
 
-export function MediaSettings({ devices }: { devices: MediaDevices }) {
+export function MediaSettings({ devices, signalSound }: { devices: MediaDevices; signalSound?: { enabled: boolean; onChange: (enabled: boolean) => void } }) {
   return <Popover label={copy.settings} side="top" trigger={<IconButton label={copy.settings}><Settings aria-hidden /></IconButton>}>
     {(['videoinput', 'audioinput'] as const).map((kind) => {
       const label = kind === 'videoinput' ? copy.camera : copy.microphone;
@@ -39,6 +39,7 @@ export function MediaSettings({ devices }: { devices: MediaDevices }) {
         ))}
       </select></label>;
     })}
+    {signalSound && <label className="session-pop-row">Signal sounds<Toggle label="Signal sounds" checked={signalSound.enabled} onCheckedChange={signalSound.onChange} /></label>}
     {devices.pending && <p role="status">{copy.pending}</p>}
     {devices.error && <><p role="alert">{copy.errors[devices.error]}</p><Button onClick={devices.retry}>{copy.retry}</Button></>}
   </Popover>;

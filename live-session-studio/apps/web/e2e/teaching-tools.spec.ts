@@ -47,7 +47,12 @@ test('shares teaching gestures, shapes, highlighter, signals and a forced traine
     await t.mouse.move(810, 420, { steps: 8 });
     await t.mouse.up();
     const highlighter = () => l.evaluate(() => window.__SESSION_RUNTIME__!.boardStore.getState().strokes[0]?.color);
-    await expect.poll(highlighter).toBe('rgba(250, 204, 21, 0.28)');
+    await expect.poll(highlighter).toBe('#facc15');
+    await expect.poll(() => l.evaluate(() => window.__SESSION_RUNTIME__!.boardStore.getState().strokes[0]?.tool)).toBe('highlighter');
+    expect(await t.evaluate(() => {
+      const state = window.__SESSION_RUNTIME__!.boardStore.getState();
+      return state.strokes[0]!.width * state.camera.scale / state.penWidthPx;
+    })).toBeCloseTo(6);
 
     await l.getByRole('button', { name: 'Quick signals', exact: true }).click();
     await l.getByRole('button', { name: 'I need help', exact: true }).click();
@@ -62,7 +67,7 @@ test('shares teaching gestures, shapes, highlighter, signals and a forced traine
     await expect.poll(() => l.evaluate(() => window.__SESSION_RUNTIME__!.boardStore.getState().learnerMovedAway)).toBe(false);
     await l.reload();
     await expect(l.getByRole('img', { name: 'rectangle', exact: true })).toBeVisible();
-    await expect.poll(highlighter).toBe('rgba(250, 204, 21, 0.28)');
+    await expect.poll(highlighter).toBe('#facc15');
     await expect(l.locator('.teaching-cursor-name')).toHaveCount(0);
   } finally {
     await learner.close();

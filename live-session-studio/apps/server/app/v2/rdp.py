@@ -6,6 +6,25 @@ import math
 RDP_EPSILON_FACTOR: float = 0.25
 
 
+def _is_clean_ellipse(pts: list[float]) -> bool:
+    """Keep the recognizer's 64-segment ellipse intact, including rounded input.
+
+    Quarter points determine the radii even when the start is between extrema.
+    Noisy freehand and spirals continue through the normal RDP path.
+    """
+    if len(pts) != 130:
+        return False
+    cx, cy = (pts[0] + pts[64]) / 2, (pts[1] + pts[65]) / 2
+    rx = math.hypot(pts[0] - cx, pts[32] - cx)
+    ry = math.hypot(pts[1] - cy, pts[33] - cy)
+    if rx < 0.1 or ry < 0.1 or math.hypot(pts[0] - pts[128], pts[1] - pts[129]) > 0.02:
+        return False
+    return all(
+        abs(math.hypot((pts[i] - cx) / rx, (pts[i + 1] - cy) / ry) - 1) * min(rx, ry) <= 0.02
+        for i in range(0, len(pts), 2)
+    )
+
+
 def _perpendicular_distance(
     px: float, py: float, ax: float, ay: float, bx: float, by: float
 ) -> float:
@@ -48,7 +67,7 @@ def simplify_stroke_points(pts: list[float], width: float) -> list[float]:
     Simplify a flat [x0, y0, x1, y1, ...] array using Ramer-Douglas-Peucker
     with epsilon = width * RDP_EPSILON_FACTOR.
     """
-    if len(pts) <= 4:
+    if len(pts) <= 4 or _is_clean_ellipse(pts):
         return [round(float(v), 2) for v in pts]
 
     # Pair coordinates; drop trailing odd coordinate if malformed

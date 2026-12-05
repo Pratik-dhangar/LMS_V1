@@ -22,6 +22,7 @@ import type { TransportStatus } from './transport';
 import { SharedWidgets } from './widgets/SharedWidgets';
 import './sessionWorkspace.css';
 import { ShortcutHelp } from './TeachingTools';
+import { SignalInbox } from './LearnerSignals';
 
 type Props = {
   rt: SessionRuntime;
@@ -124,6 +125,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
         <SessionClock createdAt={startedAt} />
         <Pill role="status" data-testid="connection-status" data-state={connectionStatus}>{sessionStrings.connection[connectionStatus]}</Pill>
         <div className="session-bar-actions">
+          <SignalInbox rt={rt} />
           <ShortcutHelp trainer />
           <Button aria-pressed={freeze} onClick={() => publish(rt, 'freeze', { frozen: !freeze })}>
             {freeze ? <Unlock aria-hidden /> : <Lock aria-hidden />}{freeze ? copy.unfreeze : copy.freeze}

@@ -19,7 +19,7 @@ function endPoint(shape: Shape, point: Point, constrained: boolean): Point {
     return { x: shape.start.x + Math.cos(angle) * length, y: shape.start.y + Math.sin(angle) * length };
   }
   const size = Math.max(Math.abs(dx), Math.abs(dy));
-  return { x: shape.start.x + (dx < 0 ? -size : size), y: shape.start.y + (dy < 0 ? -size : size) };
+  return { x: shape.start.x + (dx < 0 ? -size : size), y: shape.start.y + (dy < 0 ? -size : size) * (shape.kind === 'triangle' ? Math.sqrt(3) / 2 : 1) };
 }
 
 
@@ -90,7 +90,7 @@ export function useTeachingPointer(store: StoreApi<BoardState>, container: RefOb
           ? sendObjectAdd(store, { ...base, kind: 'arrow', head: next.kind === 'line' ? 'none' : 'end',
             dir: next.start.y <= next.end.y ? next.start.x <= next.end.x ? 'tl-br' : 'tr-bl' : next.start.x <= next.end.x ? 'bl-tr' : 'br-tl' }, send)
           : sendObjectAdd(store, { ...base, kind: 'shape', shape: next.kind === 'rectangle' ? 'rect' : next.kind,
-            fill: null }, send);
+            fill: state.shapeFill }, send);
         state.setSelection([added.id]);
         state.setTool('select');
       },

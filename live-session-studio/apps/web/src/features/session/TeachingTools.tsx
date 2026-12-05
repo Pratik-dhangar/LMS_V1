@@ -1,36 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { ArrowUpRight, Circle, Highlighter, Keyboard, Pointer, Shapes, Square, Smile, Triangle, Minus, Type } from 'lucide-react';
+import { ArrowUpRight, Circle, Highlighter, Keyboard, Pointer, Shapes, Square, Triangle, Minus, Type } from 'lucide-react';
 import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives';
 import type { BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
-import { publish } from './TrainerBoardControls';
 import { shortcuts, shortcutForEvent, shortcutLabel } from '../board/shortcuts';
-import { useToast } from '../../ui/Toast';
+import { LearnerSignals } from './LearnerSignals';
 
 const icons = { laser: Pointer, highlighter: Highlighter, rectangle: Square, ellipse: Circle, triangle: Triangle, arrow: ArrowUpRight, line: Minus, text: Type };
-const signals = { done: "I'm done", help: 'I need help', happy: 'Feeling good', unsure: 'Feeling unsure' };
-
 export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const drawAllowed = useStore(rt.boardStore, (state) => state.toolAccess.draw);
   const showCursor = useStore(rt.boardStore, (state) => state.showPeerCursor);
-  const [signal, setSignal] = useState<string | null>(null);
-  const toast = useToast();
-  useEffect(() => rt.transport.onMessage((msg) => {
-    if (!trainer || msg.type !== 'ephemeral' || msg.payload.topic !== 'learner_signal') return;
-    const { signal: value, displayName } = msg.payload.data;
-    if (typeof value === 'string' && Object.hasOwn(signals, value)) {
-      toast(`${typeof displayName === 'string' ? displayName : 'Learner'} · ${signals[value as keyof typeof signals]}`);
-    }
-  }), [rt, trainer, toast]);
-  useEffect(() => {
-    if (!signal) return;
-    const timer = window.setTimeout(() => setSignal(null), 3000);
-    return () => window.clearTimeout(timer);
-  }, [signal]);
   return <>
-    {trainer ? <Popover label="Teaching tools" side="top" trigger={<IconButton label="Teaching tools"><Shapes aria-hidden /></IconButton>}>
+    {trainer ? <Popover label="Shapes" side="top" trigger={<IconButton label="Shapes"><Shapes aria-hidden /></IconButton>}>
       <div className="teaching-tool-grid">
         {(Object.keys(icons) as (keyof typeof icons)[]).map((kind) => {
           const Icon = icons[kind];
@@ -44,15 +27,7 @@ export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: bo
     </Popover> : <>
       <IconButton label="Laser pointer" title={shortcutLabel('laser')} disabled={!drawAllowed} aria-pressed={tool === 'laser'}
         onClick={() => rt.boardStore.getState().setTool(tool === 'laser' ? 'select' : 'laser')}><Pointer aria-hidden /></IconButton>
-      <Popover label="Quick signals" side="top" trigger={<IconButton label="Quick signals"><Smile aria-hidden /></IconButton>}>
-        <div className="teaching-tool-grid">
-          {Object.entries(signals).map(([value, label]) => <Button key={value} onClick={() => {
-            publish(rt, 'learner_signal', { signal: value });
-            setSignal(label);
-          }}>{label}</Button>)}
-        </div>
-        {signal && <p role="status">Sent · {signal}</p>}
-      </Popover>
+      <LearnerSignals rt={rt} />
     </>}
 
   </>;

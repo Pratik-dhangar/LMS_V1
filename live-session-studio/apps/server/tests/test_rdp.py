@@ -1,6 +1,8 @@
 """
 Unit tests for Ramer-Douglas-Peucker polyline simplification (app.v2.rdp).
 """
+import math
+
 from app.v2.rdp import RDP_EPSILON_FACTOR, simplify_stroke_points
 
 
@@ -30,3 +32,26 @@ def test_rdp_output_never_longer_and_endpoints_kept():
     assert len(simplified) >= 4
     assert simplified[0] == 1.0 and simplified[1] == 2.0
     assert simplified[-2] == 15.0 and simplified[-1] == 2.0
+
+
+def test_clean_snapped_ellipse_keeps_all_segments_after_rounding():
+    pts = [
+        value
+        for index in range(65)
+        for value in (
+            120 + 80 * math.cos(index / 64 * math.pi * 2 + 0.3),
+            90 + 45 * math.sin(index / 64 * math.pi * 2 + 0.3),
+        )
+    ]
+    expected = [round(value, 2) for value in pts]
+    assert simplify_stroke_points(pts, 4) == expected
+    assert simplify_stroke_points(expected, 4) == expected
+    spiral = [
+        value
+        for index in range(65)
+        for value in (
+            (80 - index) * math.cos(index / 64 * math.pi * 2),
+            (80 - index) * math.sin(index / 64 * math.pi * 2),
+        )
+    ]
+    assert len(simplify_stroke_points(spiral, 4)) < 130

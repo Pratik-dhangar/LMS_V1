@@ -34,9 +34,9 @@ export function ShapeCard({ object, trainer, selected, onLabel }: {
         <line x1={start} y1={y1} x2={end} y2={y2} stroke={object.stroke} strokeWidth={object.strokeWidth}
           markerEnd={object.head !== 'none' ? `url(#${marker})` : undefined} markerStart={object.head === 'both' ? `url(#${marker})` : undefined} />
       </>}
-      {object.kind === 'shape' && !editing && <text x={w / 2} y={h * (object.shape === 'triangle' ? .65 : .5)}
+      {object.kind === 'shape' && !editing && <text x={w / 2} y={h / 2}
         textAnchor="middle" dominantBaseline="central" fill={object.stroke}
-        fontSize={Math.max(5, Math.min(24, h / 4, w / Math.max(1, (object.label?.length ?? 1) * .65)))}>{object.label}</text>}
+        fontSize={Math.max(.1, Math.min(24, h / 4, (w * (object.shape === 'triangle' ? .42 : .8)) / Math.max(1, object.label?.length ?? 1)))}>{object.label}</text>}
     </svg>
     {editing && <input autoFocus value={label} maxLength={200} aria-label="Shape label"
       className="board-shape-label" onChange={(event) => setLabel(event.target.value)}
@@ -44,6 +44,9 @@ export function ShapeCard({ object, trainer, selected, onLabel }: {
         if (event.key === 'Enter') save();
         if (event.key === 'Escape') setEditing(false);
       }} />}
-    {trainer && selected && <div data-resize-handle={object.id} data-testid={`resize-handle-${object.id}`} className="board-shape-resize" />}
+    {trainer && selected && (object.kind === 'arrow' ? <>
+      <div data-arrow-endpoint="0" data-arrow-id={object.id} data-testid={`arrow-start-${object.id}`} className="board-shape-resize" style={{ left: start, top: y1, right: 'auto', bottom: 'auto' }} />
+      <div data-arrow-endpoint="1" data-arrow-id={object.id} data-testid={`arrow-end-${object.id}`} className="board-shape-resize" style={{ left: end, top: y2, right: 'auto', bottom: 'auto' }} />
+    </> : <div data-resize-handle={object.id} data-testid={`resize-handle-${object.id}`} className="board-shape-resize" />)}
   </div>;
 }

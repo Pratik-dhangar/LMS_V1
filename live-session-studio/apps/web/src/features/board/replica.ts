@@ -112,7 +112,7 @@ export class BoardReplica {
     return copy;
   }
 
-  applyLocalObjectUpdate(id: string, patch: Record<string, unknown>): BoardObject | null {
+  applyLocalObjectUpdate(id: string, patch: Record<string, unknown>, trackPending = true): BoardObject | null {
     const existing = this.objects.get(id);
     if (!existing) return null;
 
@@ -126,7 +126,7 @@ export class BoardReplica {
     }
     const nextObj = updated as unknown as BoardObject;
     this.objects.set(id, nextObj);
-    this.pushPending(id, {
+    if (trackPending) this.pushPending(id, {
       kind: 'object_update',
       id,
       baseRev,

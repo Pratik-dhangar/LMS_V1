@@ -31,6 +31,7 @@ export class HistoryManager {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
   private pendingBuckets = new Map<string, ObjectAddEntry | BucketDeleteEntry | null>();
+  private latestObjectMutation = new Map<string, Extract<HistoryEntry, { kind: 'object_update' }>>();
 
   canUndo(): boolean {
     return this.getUndoCount() > 0;
@@ -64,24 +65,22 @@ export class HistoryManager {
   }
 
   push(entry: HistoryEntry): void {
+    if (entry.kind === 'object_update') this.latestObjectMutation.set(entry.id, entry);
     this.undoStack.push(entry);
     if (this.undoStack.length > HISTORY_MAX_ENTRIES) {
       this.undoStack.shift();
     }
     this.redoStack = [];
+    const retained = new Set([...this.undoStack, ...this.redoStack]);
+    for (const [id, mutation] of this.latestObjectMutation) {
+      if (!retained.has(mutation)) this.latestObjectMutation.delete(id);
+    }
   }
 
-  /** Updates expectedRev on the most recent matching object_update entry when an ack arrives. */
+  /** The affected entry can be on either stack when a delayed ACK arrives. */
   noteAck(id: string, ackRev: number): void {
-    for (let i = this.undoStack.length - 1; i >= 0; i--) {
-      const e = this.undoStack[i];
-      if (e && e.kind === 'object_update' && e.id === id) {
-        if (ackRev > e.expectedRev) {
-          e.expectedRev = ackRev;
-        }
-        break;
-      }
-    }
+    const entry = this.latestObjectMutation.get(id);
+    if (entry) entry.expectedRev = Math.max(entry.expectedRev, ackRev);
   }
 
   popUndo(): HistoryEntry | null {
@@ -89,6 +88,7 @@ export class HistoryManager {
     const entry = this.undoStack.pop() ?? null;
     if (entry) {
       this.redoStack.push(entry);
+      if (entry.kind === 'object_update') this.latestObjectMutation.set(entry.id, entry);
     }
     return entry;
   }
@@ -98,6 +98,7 @@ export class HistoryManager {
     const entry = this.redoStack.pop() ?? null;
     if (entry) {
       this.undoStack.push(entry);
+      if (entry.kind === 'object_update') this.latestObjectMutation.set(entry.id, entry);
     }
     return entry;
   }
@@ -106,5 +107,6 @@ export class HistoryManager {
     this.undoStack = [];
     this.redoStack = [];
     this.pendingBuckets.clear();
+    this.latestObjectMutation.clear();
   }
 }

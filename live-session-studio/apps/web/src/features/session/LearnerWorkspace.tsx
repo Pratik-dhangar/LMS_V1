@@ -22,6 +22,7 @@ import './sessionWorkspace.css';
 import { ShortcutHelp, TeachingTools } from './TeachingTools';
 import { useTrainerKeys } from './TrainerBoardControls';
 import { shortcutLabel } from '../board/shortcuts';
+import { Highlighter } from 'lucide-react';
 
 const copy = {
   rotate: 'Rotate your device',
@@ -58,6 +59,7 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   const access = useStore(rt.boardStore, (state) => state.toolAccess);
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const color = useStore(rt.boardStore, (state) => state.penColor);
+  const highlighterColor = useStore(rt.boardStore, (state) => state.highlighterColor);
   const movedAway = useStore(rt.boardStore, (state) => state.learnerMovedAway);
   const frozen = useStore(rt.boardStore, (state) => state.ephemeralState.freeze?.frozen === true);
   const waiting = useStore(rt.boardStore, (state) => state.ephemeralState.wait?.on === true);
@@ -147,11 +149,17 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
           {access.draw && <div className="learner-palette" data-testid="learner-palette">
             <IconButton label={copy.pen} title={shortcutLabel('pen')} aria-pressed={tool === 'pen'} data-testid="tool-pen"
               onClick={() => rt.boardStore.getState().setTool('pen')}><PenLine aria-hidden /></IconButton>
+            <IconButton label="Highlighter" title={shortcutLabel('highlighter')} aria-pressed={tool === 'highlighter'}
+              onClick={() => rt.boardStore.getState().setTool('highlighter')}><Highlighter aria-hidden /></IconButton>
             <Popover label={copy.penColor} side="right" open={paletteOpen} onOpenChange={setPaletteOpen} trigger={
               <IconButton label={copy.penColor} className="session-swatch"
                 style={{ '--swatch': color === 'ink' ? 'var(--studio-ink)' : color } as CSSProperties} />
             }>
               <Swatches colours={penColours} labels={trainerStrings.colours} value={color} onChange={selectPenColor} />
+              <Swatches colours={['#facc15', '#4ade80', '#f472b6', '#60a5fa']} labels={['Yellow highlighter', 'Green highlighter', 'Pink highlighter', 'Blue highlighter']}
+                value={highlighterColor} onChange={(next) => {
+                  rt.boardStore.getState().setHighlighterColor(next); rt.boardStore.getState().setTool('highlighter'); setPaletteOpen(false);
+                }} />
             </Popover>
           </div>}
         </div>}

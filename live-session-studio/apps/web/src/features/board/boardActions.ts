@@ -36,6 +36,19 @@ export function sendObjectUpdate(
   return updated;
 }
 
+export function updateObjectWithHistory(store: StoreApi<BoardState>, id: string, patch: Record<string, unknown>, send: SendRelayFn) {
+  const state = store.getState();
+  const object = state.replica.getObject(id);
+  if (!object || state.role !== 'trainer') return;
+  const original = object as unknown as Record<string, unknown>;
+  const beforePatch = Object.fromEntries(Object.keys(patch).map((key) => [key, original[key] ?? null]));
+  const updated = sendObjectUpdate(store, id, patch, send);
+  if (updated) {
+    state.history.push({ kind: 'object_update', id, expectedRev: updated.rev + 1, beforePatch, afterPatch: patch });
+    state.syncHistoryCounts();
+  }
+}
+
 export function sendObjectDelete(
   store: StoreApi<BoardState>,
   id: string,

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import type { ToolAccess } from '@live-session-studio/protocol';
 import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives';
-import { performRedo, performUndo, sendClearBoard, sendObjectUpdate } from '../board/boardActions';
+import { performRedo, performUndo, sendClearBoard, sendObjectUpdate, updateObjectWithHistory } from '../board/boardActions';
 import type { BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
 import { MediaSettings } from './media/MediaControls';
@@ -39,6 +39,10 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
   const currentTool = useStore(rt.boardStore, (state) => state.tool);
   const penColor = useStore(rt.boardStore, (state) => state.penColor);
   const penWidth = useStore(rt.boardStore, (state) => state.penWidthPx);
+  const highlighterColor = useStore(rt.boardStore, (state) => state.highlighterColor);
+  const shapeFill = useStore(rt.boardStore, (state) => state.shapeFill);
+  const snapShapes = useStore(rt.boardStore, (state) => state.snapShapes);
+  const signalSound = useStore(rt.boardStore, (state) => state.signalSound);
   const eraserSize = useStore(rt.boardStore, (state) => state.eraserSizePx);
   const access = useStore(rt.boardStore, (state) => state.toolAccess);
   const undoCount = useStore(rt.boardStore, (state) => state.undoCount);
@@ -82,15 +86,35 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
       <div ref={dock} className="session-dock" role="group" aria-label={copy.trainerTools}>
         <IconButton label={copy.mic} aria-pressed={mic} onClick={() => devices.toggle('mic')}>{mic ? <Mic aria-hidden /> : <MicOff aria-hidden />}</IconButton>
         <IconButton label={copy.camera} aria-pressed={camera} onClick={() => devices.toggle('camera')}>{camera ? <Video aria-hidden /> : <VideoOff aria-hidden />}</IconButton>
-        <MediaSettings devices={devices} />
+        <MediaSettings devices={devices} signalSound={{ enabled: signalSound, onChange: enabled => board().setSignalSound(enabled) }} />
         <TeachingTools rt={rt} trainer />
         <span className="dock-separator" aria-hidden />
         {Object.entries(tools).map(([id, Icon]) => <IconButton key={id} label={shortcutLabel(id as keyof typeof tools)} aria-pressed={currentTool === id}
           data-testid={`tool-${id}`} onClick={() => board().setTool(id as BoardTool)}><Icon aria-hidden /></IconButton>)}
         <Group label={copy.penStyle} icon={<Palette aria-hidden />} testId="pen-style-popover">
           <h3 className="session-pop-title">{copy.penColour}</h3>
-          <Swatches colours={penColours} labels={copy.colours} value={penColor} onChange={(color) => { board().setPenColor(color); board().setTool('pen'); }} />
+          <Swatches colours={penColours} labels={copy.colours} value={penColor} onChange={(color) => {
+            board().setPenColor(color);
+            const selected = board().objects.filter((item) => selection.includes(item.id) && (item.kind === 'shape' || item.kind === 'arrow'));
+            for (const item of selected) updateObjectWithHistory(rt.boardStore, item.id, { stroke: color === 'ink' ? '#334155' : color }, rt.send);
+            if (!selected.length) board().setTool('pen');
+          }} />
+          <h3 className="session-pop-title">Highlighter colour</h3>
+          <Swatches colours={['#facc15', '#4ade80', '#f472b6', '#60a5fa']} labels={['Yellow highlighter', 'Green highlighter', 'Pink highlighter', 'Blue highlighter']}
+            value={highlighterColor} onChange={(color) => { board().setHighlighterColor(color); board().setTool('highlighter'); }} />
+          <h3 className="session-pop-title">Shape fill</h3>
+          <Button onClick={() => {
+            board().setShapeFill(null);
+            for (const item of board().objects.filter((item) => selection.includes(item.id) && item.kind === 'shape'))
+              updateObjectWithHistory(rt.boardStore, item.id, { fill: null }, rt.send);
+          }}>No fill</Button>
+          <Swatches colours={penColours.slice(1)} labels={copy.colours.slice(1)} value={shapeFill ?? undefined} onChange={(color) => {
+            board().setShapeFill(color);
+            for (const item of board().objects.filter((item) => selection.includes(item.id) && item.kind === 'shape'))
+              updateObjectWithHistory(rt.boardStore, item.id, { fill: color }, rt.send);
+          }} />
           <label className="session-pop-row">{copy.penSize}<output>{penWidth}</output></label>
+          <ToggleRow label="Snap shapes" checked={snapShapes} onChange={() => board().setSnapShapes(!snapShapes)} />
           <input aria-label={copy.penSize} className="session-range" type="range" min="1" max="24" value={penWidth}
             onChange={(event) => board().setPenWidthPx(event.target.valueAsNumber)} />
           <label className="session-pop-row">{copy.eraserSize}<output>{eraserSize}</output></label>

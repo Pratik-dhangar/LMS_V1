@@ -31,6 +31,34 @@ export const BoardViewport: React.FC<BoardViewportProps> = ({
   const teaching = useTeachingPointer(store, containerRef, send);
   const [toast, setToast] = React.useState<string | null>(() => store.getState().toastMessage);
 
+  // Match view uses a centred viewport with the peer's aspect ratio. Letterboxing
+  // preserves the exact world rectangle without stretching shapes or images.
+  React.useLayoutEffect(() => {
+    const element = containerRef.current, parent = element?.parentElement;
+    if (!element || !parent) return;
+    const base = getComputedStyle(element);
+    const inset = parseFloat(base.left) || 0;
+    const border = (parseFloat(base.borderLeftWidth) || 0) + (parseFloat(base.borderRightWidth) || 0);
+    const layout = () => {
+      const aspect = store.getState().viewAspect;
+      if (aspect === null) {
+        for (const key of ['width', 'height', 'left', 'top', 'right', 'bottom']) element.style.removeProperty(key);
+      } else {
+        const availableW = parent.clientWidth - inset * 2 - border;
+        const availableH = parent.clientHeight - inset * 2 - border;
+        const width = Math.min(availableW, availableH * aspect), height = width / aspect;
+        Object.assign(element.style, { width: `${width + border}px`, height: `${height + border}px`,
+          left: `${(parent.clientWidth - width - border) / 2}px`, top: `${(parent.clientHeight - height - border) / 2}px`, right: 'auto', bottom: 'auto' });
+      }
+      const rect = element.getBoundingClientRect();
+      store.getState().setViewport(rect.width - border, rect.height - border);
+    };
+    const unsubscribe = store.subscribe((state, previous) => { if (state.viewAspect !== previous.viewAspect) layout(); });
+    const observer = new ResizeObserver(layout);
+    observer.observe(parent);
+    return () => { observer.disconnect(); unsubscribe(); };
+  }, [store]);
+
   React.useLayoutEffect(() => {
     return store.subscribe((s, prev) => {
       if (s.toastMessage !== prev.toastMessage) {

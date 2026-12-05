@@ -44,7 +44,7 @@ test('cursor coordinates survive zoom, laser expires, permissions and rate are e
     await l.keyboard.press('p');
     await l.mouse.move(460, 170);
     await expect(t.locator('.teaching-cursor-name')).toHaveText('Learner');
-    await t.getByRole('button', { name: 'Teaching tools', exact: true }).click();
+    await t.getByRole('button', { name: 'Shapes', exact: true }).click();
     await t.getByRole('switch', { name: "Show learner's cursor" }).click();
     await expect(t.locator('.teaching-cursor-name')).toHaveCount(0);
     await t.getByRole('switch', { name: "Show learner's cursor" }).click();

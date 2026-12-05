@@ -56,6 +56,15 @@ export interface BoardState {
   penWidthPx: number;
   eraserSizePx: number;
   showPeerCursor: boolean;
+  highlighterColor: string;
+  shapeFill: string | null;
+  snapShapes: boolean;
+  signalSound: boolean;
+  setSnapShapes: (enabled: boolean) => void;
+  setSignalSound: (enabled: boolean) => void;
+  replaceLiveStrokePoints: (id: string, pts: number[]) => void;
+  setHighlighterColor: (color: string) => void;
+  setShapeFill: (color: string | null) => void;
   setShowPeerCursor: (show: boolean) => void;
   viewport: ViewportSize;
   dirty: boolean;
@@ -68,6 +77,8 @@ export interface BoardState {
   learnerView: ViewRect | null;
   lastTrainerView: ViewRect | null;
   learnerMovedAway: boolean;
+  viewAspect: number | null;
+  setViewAspect: (aspect: number | null) => void;
 
   // Actions
   setTool: (tool: BoardTool) => void;
@@ -117,6 +128,7 @@ export interface BoardState {
   applyRemoteMessage: (msg: ProtocolMessage) => void;
   optimisticAddObject: (obj: BoardObject) => BoardObject;
   optimisticUpdateObject: (id: string, patch: Record<string, unknown>) => BoardObject | null;
+  previewObjectUpdate: (id: string, patch: Record<string, unknown>) => void;
   optimisticDelete: (id: string) => { kind: 'stroke' | 'object'; prev: BoardStroke | BoardObject } | null;
   optimisticDeleteMany: (ids: readonly string[]) => void;
   optimisticRestore: (ids: readonly string[]) => void;
@@ -215,6 +227,20 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     penWidthPx: 4,
     eraserSizePx: 44,
     showPeerCursor: true,
+    viewAspect: null,
+    setViewAspect: (viewAspect) => set({ viewAspect }),
+    highlighterColor: '#facc15',
+    shapeFill: null,
+    snapShapes: true,
+    signalSound: true,
+    setSnapShapes: (snapShapes) => set({ snapShapes }),
+    setSignalSound: (signalSound) => set({ signalSound }),
+    replaceLiveStrokePoints: (id, pts) => set((state) => {
+      const stroke = state.liveStrokes[id];
+      return stroke ? { liveStrokes: { ...state.liveStrokes, [id]: { ...stroke, pts, bounds: computeStrokeBounds(pts, stroke.width) } }, dirty: true } : {};
+    }),
+    setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
+    setShapeFill: (shapeFill) => set({ shapeFill }),
     setShowPeerCursor: (showPeerCursor) => set({ showPeerCursor }),
     viewport: initialViewport,
     dirty: true,
@@ -480,6 +506,11 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         dirty: true,
       });
       return added;
+    },
+
+    previewObjectUpdate: (id, patch) => {
+      const state = get();
+      if (state.replica.applyLocalObjectUpdate(id, patch, false)) set({ objects: state.replica.getObjects(), dirty: true });
     },
 
     optimisticUpdateObject: (id, patch) => {
