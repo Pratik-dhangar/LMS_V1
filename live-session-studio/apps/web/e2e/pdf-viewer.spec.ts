@@ -180,29 +180,30 @@ test('pdf geometry, transparent chrome, anchored pen, page switching, eraser, an
   }
 });
 
-for (const vp of [
-  { width: 844, height: 390 },
-  { width: 1024, height: 768 },
-  { width: 768, height: 1024 },
-]) {
-  test(`pdf trainer/learner parity at ${vp.width}x${vp.height}`, async ({ browser }) => {
-    test.skip(process.env.TRANSPORT !== 'server', 'Requires the session server');
-    const pdfBuffer = await createThreePagePdf();
-    const { trainerContext, learnerContext, trainer, learner } = await openRealSession(browser, vp);
-    try {
-      await uploadAndPlacePdf(trainer, pdfBuffer);
-      await expect(learner.getByTestId('pdf-page-number')).toHaveText('1 / 4');
-      const learnerCanvas = learner.locator('canvas.board-pdf-page');
-      await expect(learnerCanvas).toBeVisible();
+test('pdf trainer/learner parity across 844x390, 1024x768, and 768x1024', async ({ browser }) => {
+  test.skip(process.env.TRANSPORT !== 'server', 'Requires the session server');
+  const pdfBuffer = await createThreePagePdf();
+  const { trainerContext, learnerContext, trainer, learner } = await openRealSession(browser, { width: 844, height: 390 });
+  try {
+    await uploadAndPlacePdf(trainer, pdfBuffer);
+    await expect(learner.getByTestId('pdf-page-number')).toHaveText('1 / 4');
+    const learnerCanvas = learner.locator('canvas.board-pdf-page');
+    await expect(learnerCanvas).toBeVisible();
+
+    for (const vp of [
+      { width: 844, height: 390 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+    ]) {
+      await learner.setViewportSize(vp);
       const tRect = (await trainer.locator('canvas.board-pdf-page').boundingBox())!;
       const lRect = (await learnerCanvas.boundingBox())!;
-      // Aspect ratio parity between trainer and learner within 2%
       const tAspect = tRect.width / tRect.height;
       const lAspect = lRect.width / lRect.height;
       expect(Math.abs(tAspect - lAspect) / tAspect).toBeLessThan(0.02);
-    } finally {
-      await trainerContext.close();
-      await learnerContext.close();
     }
-  });
-}
+  } finally {
+    await trainerContext.close();
+    await learnerContext.close();
+  }
+});
