@@ -13,10 +13,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return <button ref={ref} type={type} className={`ui-button ${className}`} data-variant={variant} {...props} />;
 });
 
-export const IconButton = forwardRef<HTMLButtonElement, ButtonProps & { label: string }>(function IconButton(
-  { label, className = '', ...props }, ref,
+export const IconButton = forwardRef<
+  HTMLButtonElement,
+  ButtonProps & { label: string; tooltip?: string; tooltipSide?: 'top' | 'right' | 'bottom' | 'left' }
+>(function IconButton(
+  { label, tooltip, tooltipSide, title, className = '', ...props },
+  ref,
 ) {
-  return <Button ref={ref} className={`ui-icon-button ${className}`} aria-label={label} title={label} {...props} />;
+  const tip = tooltip ?? title ?? label;
+  return (
+    <Tooltip label={tip} side={tooltipSide}>
+      <Button ref={ref} className={`ui-icon-button ${className}`} aria-label={label} {...props} />
+    </Tooltip>
+  );
 });
 
 export function Toggle({ label, className = '', ...props }: ComponentPropsWithoutRef<typeof RadixSwitch.Root> & { label: string }) {
@@ -54,13 +63,23 @@ export function Popover({ trigger, children, label, side = 'bottom', ...props }:
   );
 }
 
-export function Tooltip({ children, label }: { children: ReactElement; label: string }) {
+export function Tooltip({
+  children,
+  label,
+  side = 'top',
+}: {
+  children: ReactElement;
+  label: string;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+}) {
   return (
-    <RadixTooltip.Provider delayDuration={350}>
+    <RadixTooltip.Provider delayDuration={500} skipDelayDuration={250}>
       <RadixTooltip.Root>
         <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
         <RadixTooltip.Portal>
-          <RadixTooltip.Content className="ui-tooltip" sideOffset={6}>{label}</RadixTooltip.Content>
+          <RadixTooltip.Content className="ui-tooltip" side={side} sideOffset={6}>
+            {label}
+          </RadixTooltip.Content>
         </RadixTooltip.Portal>
       </RadixTooltip.Root>
     </RadixTooltip.Provider>

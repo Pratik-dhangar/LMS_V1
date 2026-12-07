@@ -4,6 +4,7 @@ import { CreateRoomPage, JoinRoomPage } from './features/session/RoomEntryPages'
 import { SessionPage } from './features/session/RoomPages';
 import { SessionErrorBoundary } from './features/session/SessionErrorBoundary';
 import { ThemeProvider } from './ui/ThemeProvider';
+import { IconsPage } from './ui/icons/IconsPage';
 import { ToastProvider } from './ui/Toast';
 
 const Routes: React.FC = () => {
@@ -11,6 +12,9 @@ const Routes: React.FC = () => {
 
   if (path === '/harness') {
     return <HarnessPage />;
+  }
+  if (path === '/icons') {
+    return <IconsPage />;
   }
   if (path === '/join') {
     return <JoinRoomPage />;

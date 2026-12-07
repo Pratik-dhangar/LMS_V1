@@ -23,6 +23,12 @@
   border-color: var(--studio-brand);
   color: var(--studio-on-brand);
 }
+.ui-icon-button[data-tool-active='true'],
+.ui-icon-button.tool-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--studio-brand) 14%, transparent);
+  border-color: color-mix(in srgb, var(--studio-brand) 42%, transparent);
+  color: var(--studio-brand);
+}
 .ui-button[data-variant='primary']:hover { filter: brightness(1.09); }
 .ui-button svg { width: 20px; height: 20px; flex: none; stroke-width: 1.8; }
 .ui-icon-button { width: 44px; padding: 0; }
@@ -78,6 +84,9 @@
 .ui-segmented button { border-color: transparent; background: transparent; }
 
 :where(button, a, input, textarea, select, [tabindex]):focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 3px; }
+@media (hover: none) and (pointer: coarse) {
+  .ui-tooltip { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .ui-switch-thumb, .ui-button { transition: none; }
 }

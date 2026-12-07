@@ -425,12 +425,15 @@ async def live_session_ws(
                     continue
                 restore_ids = [str(x) for x in payload_dict["ids"]]
                 restored, new_rev = room_state.restore_items(restore_ids)
-                outbound_msg["payload"] = {"ids": restore_ids}
+                restore_payload: dict[str, Any] = {"ids": restore_ids}
                 if payload_dict.get("includeObjects") is True:
-                    outbound_msg["payload"]["objects"] = [
+                    restore_payload["objects"] = [
                         room_state.objects[obj_id] for obj_id in restored if obj_id in room_state.objects
                     ]
+                    outbound_msg["payload"] = restore_payload
                     await conn.send_json(outbound_msg)
+                else:
+                    outbound_msg["payload"] = restore_payload
                 await manager.send_to_peer(room_id, participant_role, outbound_msg)
                 await conn.send_json(
                     make_envelope(

@@ -389,8 +389,8 @@ class InMemoryRoomState:
         ):
             raise ValueError("Stroke edit is out of date")
 
-        added = [
-            {**self.strokes[fragment["sourceId"]], "id": fragment["id"], "pts": list(fragment["pts"])}
+        added: list[dict[str, Any]] = [
+            {**self.strokes[fragment["sourceId"]], "id": str(fragment["id"]), "pts": list(fragment["pts"])}
             for fragment in fragments
         ]
         if remove_ids:
@@ -398,8 +398,9 @@ class InMemoryRoomState:
         if restore_ids:
             self.restore_items(restore_ids)
         for stroke in added:
-            self.strokes[stroke["id"]] = stroke
-            self._pending.added_strokes[stroke["id"]] = copy.deepcopy(stroke)
+            stroke_id = str(stroke["id"])
+            self.strokes[stroke_id] = stroke
+            self._pending.added_strokes[stroke_id] = copy.deepcopy(stroke)
         return added + [self.strokes[stroke_id] for stroke_id in restore_ids], True
 
     def commit_stroke(self, stroke_data: dict[str, Any], author: str) -> tuple[dict[str, Any], int]:
