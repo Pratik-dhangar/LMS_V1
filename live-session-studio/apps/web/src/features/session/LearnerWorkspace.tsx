@@ -1,28 +1,27 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import {
-  Hand, Hourglass, Lock, LogOut, Maximize, Mic, MicOff, Minimize, Minus, MousePointer2, PenLine, RotateCw, UserRound, Video, VideoOff,
-} from 'lucide-react';
-import { Button, Dialog, IconButton, Pill, Popover } from '../../ui/primitives';
+import { RotateCw } from 'lucide-react';
+import { Button, Dialog, IconButton, Pill } from '../../ui/primitives';
+import { Icon } from '../../ui/icons';
 import { ThemeButton } from '../../ui/ThemeProvider';
 import { useToast } from '../../ui/Toast';
 import { BoardViewport } from '../board/BoardViewport';
+import { OptionsBar } from '../board/tools/OptionsBar';
+import { ToolRail } from '../board/tools/ToolRail';
+import { createToolSettingsStore, syncToolSettingsToBoard } from '../board/tools/toolSettingsStore';
 import type { SessionRuntime } from './RoomPages';
 import { ExpandPeerVideo, MediaDiagnostics, MediaSettings, VideoTile } from './media/MediaControls';
 import type { SessionMedia } from './media/usePeerConnection';
 import { sessionStrings } from './sessionStrings';
 import { SnapCard } from './SnapCard';
-import { penColours, Swatches } from './TrainerBoardControls';
-import { trainerStrings } from './trainerStrings';
 import type { TransportStatus } from './transport';
 import { MessageIsland } from './widgets/MessageIsland';
 import { SharedWidgets } from './widgets/SharedWidgets';
 import { widgetCopy } from './widgets/widgetsStrings';
 import './sessionWorkspace.css';
-import { ShortcutHelp, TeachingTools } from './TeachingTools';
+import { LearnerSignals } from './LearnerSignals';
+import { ShortcutHelp } from './TeachingTools';
 import { useTrainerKeys } from './TrainerBoardControls';
-import { shortcutLabel } from '../board/shortcuts';
-import { Highlighter } from 'lucide-react';
 
 const copy = {
   rotate: 'Rotate your device',
@@ -58,21 +57,37 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   useTrainerKeys(rt);
   const access = useStore(rt.boardStore, (state) => state.toolAccess);
   const tool = useStore(rt.boardStore, (state) => state.tool);
-  const color = useStore(rt.boardStore, (state) => state.penColor);
-  const highlighterColor = useStore(rt.boardStore, (state) => state.highlighterColor);
   const movedAway = useStore(rt.boardStore, (state) => state.learnerMovedAway);
   const frozen = useStore(rt.boardStore, (state) => state.ephemeralState.freeze?.frozen === true);
   const waiting = useStore(rt.boardStore, (state) => state.ephemeralState.wait?.on === true);
   const blocked = frozen || waiting;
   const [minimized, setMinimized] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [leave, setLeave] = useState(false);
+  const [isPhoneLandscape, setIsPhoneLandscape] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight < 520 : false,
+  );
   const { mic, camera } = media.devices.enabled;
   const [fullscreen, setFullscreen] = useState(false);
   const videoCard = useRef<HTMLDivElement>(null);
   const freezePrompted = useRef(false);
   const showToast = useToast();
   const hasFullscreen = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
+  const settingsStore = useMemo(() => createToolSettingsStore('learner'), []);
+
+  useEffect(() => {
+    syncToolSettingsToBoard(rt.boardStore.getState().tool, settingsStore.getState(), rt.boardStore);
+    return rt.boardStore.subscribe((state, prev) => {
+      if (state.tool !== prev.tool) {
+        syncToolSettingsToBoard(state.tool, settingsStore.getState(), rt.boardStore);
+      }
+    });
+  }, [rt, settingsStore]);
+
+  useEffect(() => {
+    const updateHeight = () => setIsPhoneLandscape(window.innerHeight < 520);
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, []);
 
   useEffect(() => {
     if (((tool === 'pen' || tool === 'highlighter' || tool === 'laser') && !access.draw) || (tool === 'hand' && !access.view)) rt.boardStore.getState().setTool('select');
@@ -81,7 +96,6 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
   useEffect(() => {
     if (blocked) {
       setLeave(false);
-      setPaletteOpen(false);
     }
   }, [blocked]);
   useEffect(() => { if (!frozen) freezePrompted.current = false; }, [frozen]);
@@ -108,13 +122,6 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
     void toggleFullscreen();
   };
 
-  const selectPenColor = (value: string) => {
-    const board = rt.boardStore.getState();
-    board.setPenColor(value);
-    board.setTool('pen');
-    setPaletteOpen(false);
-  };
-
   return <>
     <main className="learner-rotate" data-testid="rotate-screen"><RotateCw aria-hidden /><h1>{copy.rotate}</h1><p>{copy.landscape}</p></main>
     <div className="session-workspace learner-workspace">
@@ -129,60 +136,46 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
           className="session-canvas" showWorldGrid={false} />
         <SnapCard cardRef={videoCard} className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
           {minimized && (
-            <IconButton label={copy.restoreVideo} onClick={() => setMinimized(false)}><UserRound aria-hidden /></IconButton>
+            <IconButton label={copy.restoreVideo} onClick={() => setMinimized(false)}><Icon.LearnerAccess aria-hidden /></IconButton>
           )}
           <div className="learner-video-content" hidden={minimized}>
             <VideoTile name={copy.trainer} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="trainer-video-tile" />
             <div className="learner-video-actions">
               {!blocked && <ExpandPeerVideo name={copy.trainer} roleLabel={copy.trainer} peer={media.peer} />}
-              <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Minus aria-hidden /></IconButton>
+              <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Icon.ZoomOut aria-hidden /></IconButton>
             </div>
           </div>
         </SnapCard>
         {access.view && movedAway && <Button className="learner-return" data-testid="back-to-trainer-btn"
           onClick={() => rt.viewSync.backToTrainerView()}>{sessionStrings.backToTrainer}</Button>}
-        {(access.select || access.draw || access.view) && <div className="learner-tools" role="group" aria-label={copy.boardTools}>
-          {access.select && <IconButton label={copy.select} title={shortcutLabel('select')} aria-pressed={tool === 'select'} data-testid="tool-select"
-            onClick={() => rt.boardStore.getState().setTool('select')}><MousePointer2 aria-hidden /></IconButton>}
-          {access.view && <IconButton label={copy.hand} title={shortcutLabel('hand')} aria-pressed={tool === 'hand'} data-testid="tool-hand"
-            onClick={() => rt.boardStore.getState().setTool('hand')}><Hand aria-hidden /></IconButton>}
-          {access.draw && <div className="learner-palette" data-testid="learner-palette">
-            <IconButton label={copy.pen} title={shortcutLabel('pen')} aria-pressed={tool === 'pen'} data-testid="tool-pen"
-              onClick={() => rt.boardStore.getState().setTool('pen')}><PenLine aria-hidden /></IconButton>
-            <IconButton label="Highlighter" title={shortcutLabel('highlighter')} aria-pressed={tool === 'highlighter'}
-              onClick={() => rt.boardStore.getState().setTool('highlighter')}><Highlighter aria-hidden /></IconButton>
-            <Popover label={copy.penColor} side="right" open={paletteOpen} onOpenChange={setPaletteOpen} trigger={
-              <IconButton label={copy.penColor} className="session-swatch"
-                style={{ '--swatch': color === 'ink' ? 'var(--studio-ink)' : color } as CSSProperties} />
-            }>
-              <Swatches colours={penColours} labels={trainerStrings.colours} value={color} onChange={selectPenColor} />
-              <Swatches colours={['#facc15', '#4ade80', '#f472b6', '#60a5fa']} labels={['Yellow highlighter', 'Green highlighter', 'Pink highlighter', 'Blue highlighter']}
-                value={highlighterColor} onChange={(next) => {
-                  rt.boardStore.getState().setHighlighterColor(next); rt.boardStore.getState().setTool('highlighter'); setPaletteOpen(false);
-                }} />
-            </Popover>
-          </div>}
-        </div>}
+        <ToolRail boardStore={rt.boardStore} settingsStore={settingsStore} />
+        <OptionsBar
+          boardStore={rt.boardStore}
+          settingsStore={settingsStore}
+          send={rt.send}
+          variant={isPhoneLandscape ? 'flyout' : 'bar'}
+          flyoutTop={isPhoneLandscape ? 16 : undefined}
+        />
         <div className="learner-control-wrap"><div className="learner-controls" role="group" aria-label={copy.controls}>
-          <TeachingTools rt={rt} trainer={false} />
           <IconButton label={mic ? copy.disableMic : copy.enableMic} onClick={() => media.devices.toggle('mic')} aria-pressed={mic}>
-            {mic ? <Mic aria-hidden /> : <MicOff aria-hidden />}
+            {mic ? <Icon.Mic aria-hidden /> : <Icon.MicOff aria-hidden />}
           </IconButton>
           <IconButton label={camera ? copy.disableCamera : copy.enableCamera} onClick={() => media.devices.toggle('camera')} aria-pressed={camera}>
-            {camera ? <Video aria-hidden /> : <VideoOff aria-hidden />}
+            {camera ? <Icon.Camera aria-hidden /> : <Icon.CameraOff aria-hidden />}
           </IconButton>
+          <LearnerSignals rt={rt} />
           <MediaSettings devices={media.devices} />
           {hasFullscreen && <IconButton label={fullscreen ? copy.exitFullscreen : copy.fullscreen} onClick={() => void toggleFullscreen()}>
-            {fullscreen ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+            {fullscreen ? <Icon.ExitFullscreen aria-hidden /> : <Icon.Fullscreen aria-hidden />}
           </IconButton>}
-          <Button onClick={() => setLeave(true)}><LogOut aria-hidden />{copy.leave}</Button>
+          <Button onClick={() => setLeave(true)}><Icon.Leave aria-hidden /><span>{copy.leave}</span></Button>
         </div></div>
         <MediaDiagnostics peer={media.peer} />
         <MessageIsland rt={rt} />
         <SharedWidgets rt={rt} trainer={false} videoCard={videoCard} />
         </div>
         {blocked && <div className="widget-blocking" role="status" data-testid={frozen ? 'freeze-overlay' : 'wait-overlay'} onPointerDown={freezeFullscreen}>
-          {frozen ? <Lock aria-hidden /> : <Hourglass aria-hidden />}
+          {frozen ? <Icon.Freeze aria-hidden /> : <Icon.Wait aria-hidden />}
           <strong>{frozen ? widgetCopy.freeze : widgetCopy.wait}</strong>
           {frozen && <p>{widgetCopy.freezeDetail}</p>}
           {frozen && hasFullscreen && !fullscreen && <Button onClick={freezeFullscreen}>{widgetCopy.fullscreen}</Button>}
