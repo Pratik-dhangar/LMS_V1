@@ -68,6 +68,9 @@ export interface BoardState {
   textFontSize: number;
   textBold: boolean;
   textAlign: 'left' | 'center' | 'right';
+  laserColor: string;
+  arrowHead: 'end' | 'both' | 'none';
+  renamingBucketId: string | null;
   setSnapShapes: (enabled: boolean) => void;
   setSignalSound: (enabled: boolean) => void;
   setEditingTextId: (id: string | null) => void;
@@ -75,6 +78,9 @@ export interface BoardState {
   setTextFontSize: (size: number) => void;
   setTextBold: (bold: boolean) => void;
   setTextAlign: (align: 'left' | 'center' | 'right') => void;
+  setLaserColor: (color: string) => void;
+  setArrowHead: (head: 'end' | 'both' | 'none') => void;
+  setRenamingBucketId: (id: string | null) => void;
   replaceLiveStrokePoints: (id: string, pts: number[]) => void;
   setHighlighterColor: (color: string) => void;
   setShapeFill: (color: string | null) => void;
@@ -261,6 +267,9 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     textFontSize: 24,
     textBold: false,
     textAlign: 'left',
+    laserColor: '#ef4444',
+    arrowHead: 'end',
+    renamingBucketId: null,
     setSnapShapes: (snapShapes) => set({ snapShapes }),
     setSignalSound: (signalSound) => set({ signalSound }),
     setEditingTextId: (editingTextId) => set({ editingTextId }),
@@ -268,6 +277,9 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     setTextFontSize: (textFontSize) => set({ textFontSize }),
     setTextBold: (textBold) => set({ textBold }),
     setTextAlign: (textAlign) => set({ textAlign }),
+    setLaserColor: (laserColor) => set({ laserColor }),
+    setArrowHead: (arrowHead) => set({ arrowHead }),
+    setRenamingBucketId: (renamingBucketId) => set({ renamingBucketId }),
     replaceLiveStrokePoints: (id, pts) => set((state) => {
       const stroke = state.liveStrokes[id];
       return stroke ? { liveStrokes: { ...state.liveStrokes, [id]: { ...stroke, pts, bounds: computeStrokeBounds(pts, stroke.width) } }, dirty: true } : {};

@@ -24,6 +24,8 @@ interface BucketCardProps {
   itemCount: number;
   selected: boolean;
   isTrainer: boolean;
+  renaming: boolean;
+  onRenamStarted?: () => void;
   onRename: (id: string, nextLabel: string) => void;
   onDelete: (bucket: BucketObj) => void;
 }
@@ -33,6 +35,8 @@ const BucketCard: React.FC<BucketCardProps> = ({
   itemCount,
   selected,
   isTrainer,
+  renaming,
+  onRenamStarted,
   onRename,
   onDelete,
 }) => {
@@ -42,6 +46,13 @@ const BucketCard: React.FC<BucketCardProps> = ({
   React.useEffect(() => {
     setDraft(bucket.label);
   }, [bucket.label]);
+
+  React.useEffect(() => {
+    if (renaming && isTrainer) {
+      setEditing(true);
+      onRenamStarted?.();
+    }
+  }, [renaming, isTrainer, onRenamStarted]);
 
   const commitRename = () => {
     setEditing(false);
@@ -410,6 +421,7 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
   const [role, setRole] = React.useState(() => store.getState().role);
   const [tool, setTool] = React.useState<BoardTool>(() => store.getState().tool);
   const [editingTextId, setEditingTextId] = React.useState<string | null>(() => store.getState().editingTextId);
+  const [renamingBucketId, setRenamingBucketId] = React.useState<string | null>(() => store.getState().renamingBucketId);
   const [pendingTextDraft, setPendingTextDraft] = React.useState<TextObj | null>(() => store.getState().pendingTextDraft);
 
   React.useEffect(() => {
@@ -419,6 +431,7 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
     setRole(s.role);
     setTool(s.tool);
     setEditingTextId(s.editingTextId);
+    setRenamingBucketId(s.renamingBucketId);
     setPendingTextDraft(s.pendingTextDraft);
     return store.subscribe((state, prev) => {
       if (state.objects !== prev.objects) setObjects(state.objects);
@@ -426,6 +439,7 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
       if (state.role !== prev.role) setRole(state.role);
       if (state.tool !== prev.tool) setTool(state.tool);
       if (state.editingTextId !== prev.editingTextId) setEditingTextId(state.editingTextId);
+      if (state.renamingBucketId !== prev.renamingBucketId) setRenamingBucketId(state.renamingBucketId);
       if (state.pendingTextDraft !== prev.pendingTextDraft) setPendingTextDraft(state.pendingTextDraft);
     });
   }, [store]);
@@ -513,6 +527,8 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
                 itemCount={countByBucketId.get(obj.id) ?? 0}
                 selected={isSelected}
                 isTrainer={isTrainer}
+                renaming={renamingBucketId === obj.id}
+                onRenamStarted={() => store.getState().setRenamingBucketId(null)}
                 onRename={handleRenameBucket}
                 onDelete={handleDeleteBucket}
               />

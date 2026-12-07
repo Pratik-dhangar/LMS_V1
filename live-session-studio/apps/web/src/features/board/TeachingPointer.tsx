@@ -135,7 +135,7 @@ export function useTeachingPointer(store: StoreApi<BoardState>, container: RefOb
           z: state.objects.reduce((max, item) => Math.max(max, item.z), 0) + 1, rev: 1,
           stroke: color, strokeWidth: 3 / state.camera.scale };
         const added = next.kind === 'arrow' || next.kind === 'line'
-          ? sendObjectAdd(store, { ...base, kind: 'arrow', head: next.kind === 'line' ? 'none' : 'end',
+          ? sendObjectAdd(store, { ...base, kind: 'arrow', head: next.kind === 'line' ? 'none' : state.arrowHead,
             dir: next.start.y <= next.end.y ? next.start.x <= next.end.x ? 'tl-br' : 'tr-bl' : next.start.x <= next.end.x ? 'bl-tr' : 'br-tl' }, send)
           : sendObjectAdd(store, { ...base, kind: 'shape', shape: next.kind === 'rectangle' ? 'rect' : next.kind,
             fill: state.shapeFill }, send);
