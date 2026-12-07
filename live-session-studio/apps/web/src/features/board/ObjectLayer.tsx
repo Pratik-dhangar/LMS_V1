@@ -91,6 +91,7 @@ const BucketCard: React.FC<BucketCardProps> = ({
         <span data-testid={`bucket-count-${bucket.id}`} className="board-bucket-count">{itemCount}</span>
         {isTrainer && <button type="button" aria-label={boardCopy.deleteBucket} title={boardCopy.deleteBucket}
           data-testid={`bucket-delete-${bucket.id}`} className="board-bucket-delete"
+          style={{ pointerEvents: 'auto' }}
           onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onDelete(bucket); }}>
           <X size={15} aria-hidden />
         </button>}
