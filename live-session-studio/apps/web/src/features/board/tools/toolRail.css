@@ -1,0 +1,120 @@
+.tool-rail {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow);
+  z-index: 12;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+
+.rail-tool-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.rail-btn-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  gap: 1px;
+}
+
+.rail-shortcut-hint {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.7;
+  line-height: 1;
+}
+
+.rail-divider {
+  width: 24px;
+  height: 1px;
+  background: var(--studio-line);
+  margin: 2px 0;
+  flex: none;
+}
+
+.rail-flyout-wrap {
+  position: relative;
+  display: flex;
+}
+
+.rail-corner-chevron {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  opacity: 0.75;
+}
+
+.rail-insert-menu,
+.rail-flyout-menu {
+  display: grid;
+  gap: 6px;
+  min-width: 200px;
+}
+
+.rail-insert-menu .ui-button,
+.rail-flyout-menu .ui-button {
+  justify-content: flex-start;
+  min-height: 38px;
+}
+
+.rail-menu-kbd {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-subtle);
+}
+
+@media (max-height: 599px) {
+  .tool-rail-trainer {
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    gap: 4px;
+  }
+  .tool-rail-trainer .rail-divider {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+.tool-rail-learner {
+  gap: 4px;
+}
+
+@media (max-height: 519px) {
+  .tool-rail-learner {
+    padding: 4px;
+    gap: 3px;
+  }
+  .tool-rail-learner .rail-tool-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .tool-rail-learner .rail-tool-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+}

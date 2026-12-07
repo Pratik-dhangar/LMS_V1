@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Hand, Smile, Meh, Frown, Moon } from 'lucide-react';
+import { Smile, Meh, Frown, Moon } from 'lucide-react';
 import { useStore } from 'zustand';
+import { Icon } from '../../ui/icons';
 import { Button, IconButton, Popover } from '../../ui/primitives';
 import type { SessionRuntime } from './RoomPages';
 import { publish } from './TrainerBoardControls';
@@ -30,7 +31,7 @@ export function LearnerSignals({ rt }: { rt: SessionRuntime }) {
     setPending(previous => ({ ...previous, [kind]: mood ? labels[mood] : labels[kind as 'done' | 'help'] }));
     publish(rt, 'signal', { kind, ...(mood ? { mood } : {}) });
   };
-  return <Popover label="Quick signals" side="top" trigger={<IconButton label="Quick signals"><Hand aria-hidden /></IconButton>}>
+  return <Popover label="Quick signals" side="top" trigger={<IconButton label="Quick signals"><Icon.Signals aria-hidden /></IconButton>}>
     <div className="teaching-tool-grid">
       <Button disabled={disabled('done')} onClick={() => send('done')}>{labels.done}</Button>
       <Button disabled={disabled('help')} onClick={() => send('help')}>{labels.help}</Button>
@@ -73,10 +74,16 @@ export function SignalInbox({ rt }: { rt: SessionRuntime }) {
     setHistory(previous => previous.map(signal => signal.kind === kind ? { ...signal, acknowledged: true } : signal));
   };
   const latest = history.find(signal => !signal.acknowledged);
+  const unread = history.filter(s => !s.acknowledged).length;
   return <div className="session-signal-inbox">
     {latest && <div role="status" className="session-signal-chip"><span>{latest.name} · {latest.label}</span>
       <Button onClick={() => acknowledge(latest.kind)}>Got it</Button></div>}
-    <Popover label="Signal history" trigger={<IconButton label="Signal history"><Hand aria-hidden /></IconButton>}>
+    <Popover label="Signal history" trigger={
+      <IconButton label="Signal history" className="signal-history-btn">
+        <Icon.Signals aria-hidden />
+        {unread > 0 && <span className="signal-badge" aria-hidden>{unread}</span>}
+      </IconButton>
+    }>
       <h3>Recent signals</h3>
       {!history.length && <p>No signals yet.</p>}
       <ol aria-label="Signal history">{history.map(signal => <li key={signal.id}>

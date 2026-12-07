@@ -1,18 +1,27 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { ArrowUpRight, Circle, Highlighter, Keyboard, MousePointer2, Pointer, Shapes, Square, Triangle, Minus, Type } from 'lucide-react';
+import { Icon } from '../../ui/icons';
 import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives';
 import type { BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
 import { formatKeys, shortcuts, shortcutForEvent, shortcutLabel } from '../board/shortcuts';
 import { LearnerSignals } from './LearnerSignals';
 
-const icons = { laser: Pointer, highlighter: Highlighter, rectangle: Square, ellipse: Circle, triangle: Triangle, arrow: ArrowUpRight, line: Minus, text: Type };
+const icons = {
+  laser: Icon.Laser,
+  highlighter: Icon.Highlighter,
+  rectangle: Icon.Rect,
+  ellipse: Icon.Ellipse,
+  triangle: Icon.Triangle,
+  arrow: Icon.Arrow,
+  line: Icon.Line,
+  text: Icon.Text,
+};
 export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const drawAllowed = useStore(rt.boardStore, (state) => state.toolAccess.draw);
   return <>
-    {trainer ? <Popover label="Shapes" side="top" trigger={<IconButton label="Shapes"><Shapes aria-hidden /></IconButton>}>
+    {trainer ? <Popover label="Shapes" side="top" trigger={<IconButton label="Shapes"><Icon.Shapes aria-hidden /></IconButton>}>
       <div className="teaching-tool-grid">
         {(Object.keys(icons) as (keyof typeof icons)[]).map((kind) => {
           const Icon = icons[kind];
@@ -23,7 +32,7 @@ export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: bo
       <p>Hold Shift for equal sides and arrows snapped to 45°.</p>
     </Popover> : <>
       <IconButton label="Laser pointer" title={shortcutLabel('laser')} disabled={!drawAllowed} aria-pressed={tool === 'laser'}
-        onClick={() => rt.boardStore.getState().setTool(tool === 'laser' ? 'select' : 'laser')}><Pointer aria-hidden /></IconButton>
+        onClick={() => rt.boardStore.getState().setTool(tool === 'laser' ? 'select' : 'laser')}><Icon.Laser aria-hidden /></IconButton>
       <LearnerSignals rt={rt} />
     </>}
 
@@ -43,7 +52,7 @@ export function PointersControl({ rt }: { rt: SessionRuntime }) {
           data-pointer-off={!sharePointer ? 'true' : undefined}
           className={!sharePointer ? 'pointer-sharing-off' : undefined}
         >
-          <MousePointer2 aria-hidden />
+          <Icon.Pointers aria-hidden />
           {!sharePointer && <span className="pointer-off-dot" aria-hidden />}
         </IconButton>
       }
@@ -81,7 +90,7 @@ export function ShortcutHelp({ trainer }: { trainer: boolean }) {
     return () => window.removeEventListener('keydown', handler);
   }, [role]);
   return <>
-    <IconButton label={shortcutLabel('help')} onClick={() => setOpen(true)}><Keyboard aria-hidden /></IconButton>
+    <IconButton label={shortcutLabel('help')} onClick={() => setOpen(true)}><Icon.Shortcuts aria-hidden /></IconButton>
     <Dialog open={open} onOpenChange={setOpen} title="Keyboard shortcuts" description="Shortcuts are paused while typing.">
       {(['Tools', 'View', 'Edit'] as const).map((group) => <section key={group} aria-label={group}>
         <h3>{group}</h3>

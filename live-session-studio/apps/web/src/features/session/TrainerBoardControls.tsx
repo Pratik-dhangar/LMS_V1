@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { Frame, Minus, Plus, Focus, LocateFixed } from 'lucide-react';
+import { useStore } from 'zustand';
+import { Icon } from '../../ui/icons';
 import { Button, IconButton, Popover } from '../../ui/primitives';
 import { performRedo, performUndo, sendObjectDelete } from '../board/boardActions';
 import { computeStrokeBounds, type BBox } from '../board/camera';
@@ -104,6 +105,33 @@ export function moveBoardView(rt: SessionRuntime, action: ViewAction) {
   rt.viewSync.animateToView(view);
 }
 
+export function UndoRedoBar({ rt }: { rt: SessionRuntime }) {
+  const undoCount = useStore(rt.boardStore, (state) => state.undoCount);
+  const redoCount = useStore(rt.boardStore, (state) => state.redoCount);
+  return (
+    <div className="session-undo-redo" role="group" aria-label="History">
+      <IconButton
+        label={copy.undo}
+        tooltip={shortcutLabel('undo')}
+        data-testid="undo-btn"
+        disabled={undoCount === 0}
+        onClick={() => performUndo(rt.boardStore, rt.send)}
+      >
+        <Icon.Undo aria-hidden />
+      </IconButton>
+      <IconButton
+        label={copy.redo}
+        tooltip={shortcutLabel('redo')}
+        data-testid="redo-btn"
+        disabled={redoCount === 0}
+        onClick={() => performRedo(rt.boardStore, rt.send)}
+      >
+        <Icon.Redo aria-hidden />
+      </IconButton>
+    </div>
+  );
+}
+
 export function ZoomControls({ rt }: { rt: SessionRuntime }) {
   const readout = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -116,27 +144,28 @@ export function ZoomControls({ rt }: { rt: SessionRuntime }) {
   }, [rt]);
 
   const updateView = (factor: ViewAction) => moveBoardView(rt, factor);
+  const bringLearner = () => {
+    const state = rt.boardStore.getState();
+    rt.viewSync.animateToView(toView(state.camera, state.viewport.width, state.viewport.height), 0, true);
+  };
 
   return (
     <div className="session-zoom" role="group" aria-label={copy.zoom}>
-      <IconButton label={copy.zoomOut} title={shortcutLabel('zoomOut')} onClick={() => updateView(1 / 1.25)}><Minus aria-hidden /></IconButton>
+      <IconButton label={copy.zoomOut} tooltip={shortcutLabel('zoomOut')} onClick={() => updateView(1 / 1.25)}><Icon.ZoomOut aria-hidden /></IconButton>
       <Popover label="Zoom presets" side="top" trigger={<Button aria-label="Zoom presets"><span ref={readout} /></Button>}>
         <div className="teaching-tool-grid">
-          <Button onClick={() => updateView('fit')}>Fit all</Button>
-          <Button onClick={() => updateView('selection')}>Zoom to selection</Button>
+          <Button onClick={() => updateView('fit')}><Icon.FitAll width={16} height={16} aria-hidden />Fit all</Button>
+          <Button onClick={() => updateView('selection')}><Icon.ZoomToSelection width={16} height={16} aria-hidden />Zoom to selection</Button>
           <Button aria-label={copy.resetZoom} onClick={() => updateView('reset')}>100%</Button>
           <Button onClick={() => updateView('50')}>50%</Button>
           <Button onClick={() => updateView('200')}>200%</Button>
-          <Button onClick={() => updateView('match')}>Match learner's view</Button>
+          <Button onClick={() => updateView('match')}><Icon.MatchLearnerView width={16} height={16} aria-hidden />Match learner's view</Button>
+          <Button onClick={bringLearner}><Icon.BringLearnerHere width={16} height={16} aria-hidden />Bring learner here</Button>
         </div>
       </Popover>
-      <IconButton label={copy.zoomIn} title={shortcutLabel('zoomIn')} onClick={() => updateView(1.25)}><Plus aria-hidden /></IconButton>
-      <IconButton label={copy.fit} title={shortcutLabel('fit')} onClick={() => updateView('fit')}><Frame aria-hidden /></IconButton>
-      <IconButton label="Zoom to selection" title={shortcutLabel('selection')} onClick={() => updateView('selection')}><Focus aria-hidden /></IconButton>
-      <IconButton label="Bring learner here" onClick={() => {
-        const state = rt.boardStore.getState();
-        rt.viewSync.animateToView(toView(state.camera, state.viewport.width, state.viewport.height), 0, true);
-      }}><LocateFixed aria-hidden /></IconButton>
+      <IconButton label={copy.zoomIn} tooltip={shortcutLabel('zoomIn')} onClick={() => updateView(1.25)}><Icon.ZoomIn aria-hidden /></IconButton>
+      <IconButton label={copy.fit} tooltip={shortcutLabel('fit')} onClick={() => updateView('fit')}><Icon.FitAll aria-hidden /></IconButton>
+      <IconButton label="Zoom to selection" tooltip={shortcutLabel('selection')} onClick={() => updateView('selection')}><Icon.ZoomToSelection aria-hidden /></IconButton>
     </div>
   );
 }

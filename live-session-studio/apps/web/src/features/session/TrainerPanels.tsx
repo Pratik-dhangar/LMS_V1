@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { Apple, Banana, Car, FolderOpen, MessageSquare, PawPrint, X } from 'lucide-react';
+import { Apple, Banana, Car, PawPrint, X } from 'lucide-react';
 import type { ImageObj } from '@live-session-studio/protocol';
+import { Icon } from '../../ui/icons';
 import { Button, IconButton, Toggle } from '../../ui/primitives';
 import { sendObjectAdd } from '../board/boardActions';
 import { toView } from '../board/camera';
@@ -11,8 +12,8 @@ import { publish } from './TrainerBoardControls';
 import { trainerStrings as copy } from './trainerStrings';
 import { widgetCopy } from './widgets/widgetsStrings';
 
-const panels = { content: FolderOpen, prompt: MessageSquare };
-type Panel = keyof typeof panels;
+const panels = { content: Icon.Content, prompt: Icon.Prompt };
+export type TrainerPanelId = keyof typeof panels;
 
 const demoArt = [
   { icon: Apple, color: '#dc2626', path: 'M12 7c-1-2-4-2-6 0-2.5 3-1 9 2 12 1.2 1 2.5 1 4 .3 1.5.7 2.8.7 4-.3 3-3 4.5-9 2-12-2-2-5-2-6 0ZM12 7c0-2 1-4 3-5' },
@@ -21,8 +22,21 @@ const demoArt = [
   { icon: Car, color: '#2563eb', path: 'M5 17H3v-5l2-5h12l3 5h1v5h-2m-12 0a2 2 0 1 0 0 .01m10-.01a2 2 0 1 0 0 .01M5 12h14' },
 ] as const;
 
-export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
-  const [active, setActive] = useState<Panel | null>(null);
+export function TrainerPanels({
+  rt,
+  active: controlledActive,
+  onActiveChange,
+}: {
+  rt: SessionRuntime;
+  active?: TrainerPanelId | null;
+  onActiveChange?: (panel: TrainerPanelId | null) => void;
+}) {
+  const [uncontrolledActive, setUncontrolledActive] = useState<TrainerPanelId | null>(null);
+  const active = controlledActive !== undefined ? controlledActive : uncontrolledActive;
+  const setActive = (next: TrainerPanelId | null) => {
+    setUncontrolledActive(next);
+    onActiveChange?.(next);
+  };
   const [query, setQuery] = useState('');
   const [prompt, setPrompt] = useState('');
   const question = useStore(rt.boardStore, (s) => s.ephemeralState.qa_open);
@@ -73,10 +87,20 @@ export function TrainerPanels({ rt }: { rt: SessionRuntime }) {
 
   return <>
     <div className="session-launcher" role="group" aria-label={copy.launcher}>
-      {(Object.keys(panels) as Panel[]).map((id) => {
-        const Icon = panels[id];
-        return <Button key={id} variant="ghost" title={copy.panels[id]} aria-label={copy.panels[id]} aria-expanded={active === id}
-          onClick={() => setActive(active === id ? null : id)}><Icon aria-hidden /><span>{copy.panels[id]}</span></Button>;
+      {(Object.keys(panels) as TrainerPanelId[]).map((id) => {
+        const PanelIcon = panels[id];
+        return (
+          <IconButton
+            key={id}
+            variant="ghost"
+            label={copy.panels[id]}
+            tooltip={copy.panels[id]}
+            aria-expanded={active === id}
+            onClick={() => setActive(active === id ? null : id)}
+          >
+            <PanelIcon aria-hidden />
+          </IconButton>
+        );
       })}
     </div>
     {active && <section className="session-panel" aria-label={copy.panels[active]}>
