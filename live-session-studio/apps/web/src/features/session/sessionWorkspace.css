@@ -46,8 +46,16 @@ textarea.session-input { min-height: 90px; resize: vertical; }
 .teaching-tool-grid { display: grid; gap: 6px; }
 .teaching-tool-grid + p { font-size: 12px; margin-top: 8px; max-width: 260px; color: var(--studio-muted); }
 .teaching-shortcuts { display: grid; gap: 8px; margin: 12px 0 18px; }
-.teaching-shortcuts > div { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
-.teaching-shortcuts kbd { font-weight: 700; }
+.teaching-shortcuts > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 13px; }
+.teaching-shortcut-keys { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.teaching-shortcut-sep { color: var(--studio-muted); font-size: 11px; }
+.teaching-shortcuts kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; padding: 2px 6px; border-radius: 6px;
+  border: 1px solid var(--studio-line); background: var(--studio-subtle);
+  font-family: system-ui, "Segoe UI Symbol", "Apple Symbols", sans-serif;
+  font-size: 12px; font-weight: 700; line-height: 1.3;
+}
 .ui-dialog:has(.teaching-shortcuts) { max-height: calc(100dvh - 28px); overflow: auto; }
 .session-admit-dialog h2 { overflow-wrap: anywhere; }
 .session-snap { position: absolute; z-index: 8; left: var(--stage-gutter); top: var(--stage-gutter); touch-action: none; user-select: none; cursor: grab; }

@@ -52,8 +52,43 @@ export function shortcutForEvent(event: KeyboardEvent, role: Role): ShortcutId |
   }
 }
 
-export function shortcutLabel(id: ShortcutId): string {
+function isMacPlatform(platform?: string): boolean {
+  const p =
+    platform ??
+    (typeof navigator !== 'undefined' ? navigator.platform || navigator.userAgent : '');
+  return /mac|iphone|ipad|ipod/i.test(p);
+}
+
+function formatSingleKey(rawKey: string, mac: boolean): string {
+  const k = rawKey.toLowerCase();
+  if (k === 'mod') return mac ? '⌘' : 'Ctrl';
+  if (k === 'ctrl') return 'Ctrl';
+  if (k === 'shift') return mac ? '⇧' : 'Shift';
+  if (k === 'alt') return mac ? '⌥' : 'Alt';
+  if (k === 'escape' || k === 'esc') return 'Esc';
+  if (k === 'delete' || k === 'del') return 'Del';
+  if (k === 'space') return 'Space';
+  return k.length === 1 ? k.toUpperCase() : rawKey.toUpperCase();
+}
+
+/**
+ * Formats a shortcut string or list of chord strings into arrays of keycap labels
+ * for the target platform (Mac symbols vs Ctrl/Shift/Alt).
+ */
+export function formatKeys(
+  shortcut: string | readonly string[],
+  platform?: string,
+): string[][] {
+  const mac = isMacPlatform(platform);
+  const combos = typeof shortcut === 'string' ? [shortcut] : shortcut;
+  return combos.map((combo) => {
+    if (combo === '+') return ['+'];
+    return combo.split('+').map((part) => formatSingleKey(part, mac));
+  });
+}
+
+export function shortcutLabel(id: ShortcutId, platform?: string): string {
   const shortcut = shortcuts.find((item) => item.id === id)!;
-  const key = shortcut.keys[0].replace('mod', 'Ctrl/⌘').replace('ctrl', 'Ctrl').replace('shift', 'Shift').toUpperCase();
-  return `${shortcut.label} (${key})`;
+  const formatted = formatKeys(shortcut.keys[0], platform)[0]?.join('+') ?? '';
+  return `${shortcut.label} (${formatted})`;
 }

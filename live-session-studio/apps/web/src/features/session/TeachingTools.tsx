@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { ArrowUpRight, Circle, Highlighter, Keyboard, Pointer, Shapes, Square, Triangle, Minus, Type } from 'lucide-react';
 import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives';
 import type { BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
-import { shortcuts, shortcutForEvent, shortcutLabel } from '../board/shortcuts';
+import { formatKeys, shortcuts, shortcutForEvent, shortcutLabel } from '../board/shortcuts';
 import { LearnerSignals } from './LearnerSignals';
 
 const icons = { laser: Pointer, highlighter: Highlighter, rectangle: Square, ellipse: Circle, triangle: Triangle, arrow: ArrowUpRight, line: Minus, text: Type };
@@ -51,7 +51,22 @@ export function ShortcutHelp({ trainer }: { trainer: boolean }) {
       {(['Tools', 'View', 'Edit'] as const).map((group) => <section key={group} aria-label={group}>
         <h3>{group}</h3>
         <dl className="teaching-shortcuts">{shortcuts.filter((item) => item.group === group && (item.roles as readonly string[]).includes(role)).map((item) =>
-          <div key={item.id}><dt><kbd>{item.keys.join(' / ').replaceAll('mod', 'Ctrl/?')}</kbd></dt><dd>{item.label}</dd></div>)}
+          <div key={item.id}>
+            <dt className="teaching-shortcut-keys">
+              {formatKeys(item.keys).map((chord, ci) => (
+                <Fragment key={ci}>
+                  {ci > 0 && <span className="teaching-shortcut-sep">/</span>}
+                  {chord.map((k, ki) => (
+                    <Fragment key={ki}>
+                      {ki > 0 && <span className="teaching-shortcut-sep">+</span>}
+                      <kbd>{k}</kbd>
+                    </Fragment>
+                  ))}
+                </Fragment>
+              ))}
+            </dt>
+            <dd>{item.label}</dd>
+          </div>)}
         </dl>
       </section>)}
       <Button onClick={() => setOpen(false)}>Close shortcuts</Button>

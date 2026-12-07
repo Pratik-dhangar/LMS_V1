@@ -24,6 +24,8 @@ test('registry shortcuts respect typing, role and draw permission, and help trap
     await t.getByRole('button', { name: 'Close panel' }).click();
     await t.getByRole('button', { name: /Keyboard shortcuts/ }).click();
     const dialog = t.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true });
+    await expect(dialog).not.toContainText('?+Z');
+    await expect(dialog).not.toContainText('?+z');
     for (const group of ['Tools', 'View', 'Edit']) await expect(dialog.getByRole('region', { name: group })).toBeVisible();
     for (let i = 0; i < 5; i++) await t.keyboard.press('Tab');
     expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
