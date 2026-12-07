@@ -67,6 +67,11 @@ export interface ToolAccess {
   view: boolean;
 }
 
+export interface StrokeAnchor {
+  objectId: string;
+  page: number;
+}
+
 export interface Stroke {
   id: string;
   pts: number[];
@@ -74,6 +79,7 @@ export interface Stroke {
   width: number;
   author: Role;
   tool?: 'pen' | 'highlighter';
+  anchor?: StrokeAnchor;
 }
 
 export interface ImageObj {
@@ -192,6 +198,7 @@ export interface StrokeBeginPayload {
   color: string;
   width: number;
   tool: 'pen' | 'highlighter';
+  anchor?: StrokeAnchor;
 }
 
 export interface StrokePointsPayload {
@@ -205,6 +212,7 @@ export interface StrokeCommitPayload {
   color: string;
   width: number;
   tool?: 'pen' | 'highlighter';
+  anchor?: StrokeAnchor;
 }
 
 export interface StrokeFragment {

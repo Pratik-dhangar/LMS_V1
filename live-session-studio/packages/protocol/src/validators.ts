@@ -19,6 +19,11 @@ export const ToolAccessSchema = z.object({
   view: z.boolean(),
 });
 
+export const StrokeAnchorSchema = z.object({
+  objectId: z.string().min(1),
+  page: z.number().int().min(1),
+});
+
 export const StrokeSchema = z.object({
   id: z.string().min(1),
   pts: z.array(z.number()),
@@ -26,6 +31,7 @@ export const StrokeSchema = z.object({
   width: z.number().min(0),
   author: RoleSchema,
   tool: z.enum(['pen', 'highlighter']).optional(),
+  anchor: StrokeAnchorSchema.optional(),
 });
 
 export const BaseObjectSchema = z.object({
@@ -106,6 +112,7 @@ export const StrokeBeginPayloadSchema = z.object({
   color: z.string(),
   width: z.number().min(0),
   tool: z.enum(['pen', 'highlighter']),
+  anchor: StrokeAnchorSchema.optional(),
 });
 
 export const StrokePointsPayloadSchema = z.object({
@@ -119,6 +126,7 @@ export const StrokeCommitPayloadSchema = z.object({
   color: z.string(),
   width: z.number().min(0),
   tool: z.enum(['pen', 'highlighter']).optional(),
+  anchor: StrokeAnchorSchema.optional(),
 });
 
 export const StrokeEditPayloadSchema = z.object({

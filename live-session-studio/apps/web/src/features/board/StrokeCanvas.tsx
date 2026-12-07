@@ -172,7 +172,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
       const visibleStrokes = cullStrokes(state.strokes, view);
       for (let i = 0; i < visibleStrokes.length; i++) {
         const s = visibleStrokes[i];
-        if (s) drawStroke(ctx, s, inkColor);
+        if (s && !s.anchor) drawStroke(ctx, s, inkColor);
       }
 
       const path = state.eraserPath;
@@ -207,7 +207,7 @@ export const StrokeCanvas: React.FC<StrokeCanvasProps> = ({ store, objectLayerRe
         const visibleLive = cullStrokes(liveValues, view);
         for (let i = 0; i < visibleLive.length; i++) {
           const ls = visibleLive[i];
-          if (ls) drawStroke(ctx, ls, inkColor);
+          if (ls && !ls.anchor) drawStroke(ctx, ls, inkColor);
         }
       }
       if (path.length >= 2) {

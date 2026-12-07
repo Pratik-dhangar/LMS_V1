@@ -1,6 +1,6 @@
 import React from 'react';
 import type { StoreApi } from 'zustand/vanilla';
-import type { ArrowObj, BucketObj } from '@live-session-studio/protocol';
+import type { ArrowObj, BucketObj, PdfObj, StrokeAnchor } from '@live-session-studio/protocol';
 import { sendObjectUpdate, sendStrokeEdit } from './boardActions';
 import type { BoardState } from './boardStore';
 import {
@@ -169,8 +169,10 @@ export function usePointerRouter(
     store.setState({ liveStrokes, dirty: true });
   }), [store, cancelSnap]);
 
-  // Eraser state
+  // Eraser & PDF anchor state
   const isErasingRef = React.useRef(false);
+  const activeAnchorRef = React.useRef<{ anchor: StrokeAnchor; x: number; y: number; w: number; h: number } | null>(null);
+  const eraserAnchorRef = React.useRef<{ anchor: StrokeAnchor; x: number; y: number; w: number; h: number } | null>(null);
   const arrowDrag = React.useRef<{ original: ArrowObj; index: number; fixed: PointerSample; patch: ReturnType<typeof arrowFromEndpoints>; lastSent: number; moved: boolean } | null>(null);
 
   // Object drag / resize state
@@ -236,17 +238,20 @@ export function usePointerRouter(
     const state = store.getState();
     const live = state.liveStrokes[id];
     if (live) {
+      const anchorCtx = activeAnchorRef.current;
+      const strokeAnchor = anchorCtx?.anchor;
       const committedPts = canonicalStrokePoints(
         live.pts.length === 2
           ? [live.pts[0] ?? 0, live.pts[1] ?? 0, live.pts[0] ?? 0, live.pts[1] ?? 0]
           : [...(cleanStroke.current ?? live.pts)], live.width);
-      state.commitLiveStroke(id, committedPts, live.color, live.width, live.author, live.tool);
+      state.commitLiveStroke(id, committedPts, live.color, live.width, live.author, live.tool, strokeAnchor);
       send?.(state.role, 'stroke_commit', {
         id,
         pts: committedPts,
         color: live.color,
         width: live.width,
         tool: live.tool,
+        ...(strokeAnchor ? { anchor: strokeAnchor } : {}),
       });
       if (state.role === 'trainer') {
         state.history.push({
@@ -258,12 +263,14 @@ export function usePointerRouter(
             width: live.width,
             author: live.author,
             tool: live.tool,
+            ...(strokeAnchor ? { anchor: strokeAnchor } : {}),
           },
         });
         state.syncHistoryCounts();
       }
     }
     activeStrokeIdRef.current = null;
+    activeAnchorRef.current = null;
     cleanStroke.current = null;
     rawStroke.current = [];
   }, [store, send, flushStrokePoints, cancelSnap]);
@@ -398,29 +405,46 @@ export function usePointerRouter(
 
       if ((state.tool === 'pen' || state.tool === 'highlighter') && e.button === 0 && canDraw) {
         const worldPt = screenToWorld(state.camera, pt.x, pt.y);
+        const pdfHit = [...state.objects]
+          .filter((o): o is PdfObj => o.kind === 'pdf' && worldPt.x >= o.x && worldPt.x <= o.x + o.w && worldPt.y >= o.y && worldPt.y <= o.y + o.h)
+          .sort((a, b) => b.z - a.z)[0];
+        const anchorCtx = pdfHit
+          ? { anchor: { objectId: pdfHit.id, page: pdfHit.currentPage ?? pdfHit.page }, x: pdfHit.x, y: pdfHit.y, w: Math.max(1, pdfHit.w), h: Math.max(1, pdfHit.h) }
+          : null;
+        activeAnchorRef.current = anchorCtx;
+        const sx = anchorCtx ? (worldPt.x - anchorCtx.x) / anchorCtx.w : worldPt.x;
+        const sy = anchorCtx ? (worldPt.y - anchorCtx.y) / anchorCtx.h : worldPt.y;
         const id = crypto.randomUUID();
         const highlighting = state.tool === 'highlighter';
         const worldWidth = Math.max(0.5, state.penWidthPx * (highlighting ? 6 : 1) / state.camera.scale);
+        const strokeWidth = anchorCtx ? worldWidth / anchorCtx.w : worldWidth;
         const color = highlighting ? state.highlighterColor : state.penColor;
         activeStrokeIdRef.current = id;
-        rawStroke.current = [worldPt.x, worldPt.y];
+        rawStroke.current = [sx, sy];
         cleanStroke.current = null;
-        pendingStrokePtsRef.current = [worldPt.x, worldPt.y];
+        pendingStrokePtsRef.current = [sx, sy];
 
-        state.beginLiveStroke(id, color, worldWidth, state.role, [worldPt.x, worldPt.y], highlighting ? 'highlighter' : 'pen');
+        state.beginLiveStroke(id, color, strokeWidth, state.role, [sx, sy], highlighting ? 'highlighter' : 'pen', anchorCtx?.anchor);
         send?.(state.role, 'stroke_begin', {
           id,
           color,
-          width: worldWidth,
+          width: strokeWidth,
           tool: highlighting ? 'highlighter' : 'pen',
+          ...(anchorCtx ? { anchor: anchorCtx.anchor } : {}),
         });
         scheduleStrokeBatch();
-        if (!highlighting) scheduleSnap();
+        if (!highlighting && !anchorCtx) scheduleSnap();
         return;
       }
 
       if (state.tool === 'eraser' && e.button === 0 && state.role === 'trainer') {
         const worldPt = screenToWorld(state.camera, pt.x, pt.y);
+        const pdfHit = [...state.objects]
+          .filter((o): o is PdfObj => o.kind === 'pdf' && worldPt.x >= o.x && worldPt.x <= o.x + o.w && worldPt.y >= o.y && worldPt.y <= o.y + o.h)
+          .sort((a, b) => b.z - a.z)[0];
+        eraserAnchorRef.current = pdfHit
+          ? { anchor: { objectId: pdfHit.id, page: pdfHit.currentPage ?? pdfHit.page }, x: pdfHit.x, y: pdfHit.y, w: Math.max(1, pdfHit.w), h: Math.max(1, pdfHit.h) }
+          : null;
         isErasingRef.current = true;
         state.setEraserPath([worldPt.x, worldPt.y]);
         return;
@@ -695,15 +719,19 @@ export function usePointerRouter(
         const worldPt = screenToWorld(state.camera, next.x, next.y);
         const live = state.liveStrokes[activeId];
         if (!live) return;
+        const anchorCtx = activeAnchorRef.current;
+        const sx = anchorCtx ? (worldPt.x - anchorCtx.x) / anchorCtx.w : worldPt.x;
+        const sy = anchorCtx ? (worldPt.y - anchorCtx.y) / anchorCtx.h : worldPt.y;
+        const minDistSq = anchorCtx ? 0.25 / (anchorCtx.w * anchorCtx.w) : 0.25;
         if (live.pts.length >= 2) {
           const lx = live.pts[live.pts.length - 2] ?? 0;
           const ly = live.pts[live.pts.length - 1] ?? 0;
-          if ((worldPt.x - lx) ** 2 + (worldPt.y - ly) ** 2 < 0.25) return;
+          if ((sx - lx) ** 2 + (sy - ly) ** 2 < minDistSq) return;
         }
         cancelSnap();
-        rawStroke.current.push(worldPt.x, worldPt.y);
+        rawStroke.current.push(sx, sy);
         cleanStroke.current = null;
-        if (e.shiftKey && live.tool === 'pen') {
+        if (e.shiftKey && live.tool === 'pen' && !anchorCtx) {
           const start = { x: rawStroke.current[0]!, y: rawStroke.current[1]! };
           const end = constrainLine(start, worldPt);
           cleanStroke.current = [start.x, start.y, end.x, end.y];
@@ -711,8 +739,8 @@ export function usePointerRouter(
           pendingStrokePtsRef.current.push(end.x, end.y);
         } else {
           state.replaceLiveStrokePoints(activeId, [...rawStroke.current]);
-          pendingStrokePtsRef.current.push(worldPt.x, worldPt.y);
-          if (live.tool === 'pen') scheduleSnap();
+          pendingStrokePtsRef.current.push(sx, sy);
+          if (live.tool === 'pen' && !anchorCtx) scheduleSnap();
         }
         scheduleStrokeBatch();
       }
@@ -746,13 +774,31 @@ export function usePointerRouter(
 
       if (isErasingRef.current && pointers.size === 0) {
         isErasingRef.current = false;
+        const eraserAnchor = eraserAnchorRef.current;
+        eraserAnchorRef.current = null;
         const state = store.getState();
         state.setEraserPath([]);
         if (send && state.eraserPath.length && e.type === 'pointerup') {
           const point = toLocal(e);
           const world = screenToWorld(state.camera, point.x, point.y);
-          const path = [...state.eraserPath, world.x, world.y];
-          sendStrokeEdit(store, clipStrokes(path, state.strokes, state.eraserSizePx / (2 * state.camera.scale)), send);
+          const worldPath = [...state.eraserPath, world.x, world.y];
+          const worldRadius = state.eraserSizePx / (2 * state.camera.scale);
+          if (eraserAnchor) {
+            const normPath: number[] = [];
+            for (let i = 0; i < worldPath.length; i += 2) {
+              normPath.push(
+                (worldPath[i]! - eraserAnchor.x) / eraserAnchor.w,
+                (worldPath[i + 1]! - eraserAnchor.y) / eraserAnchor.h,
+              );
+            }
+            const targetStrokes = state.strokes.filter(
+              (s) => s.anchor?.objectId === eraserAnchor.anchor.objectId && s.anchor?.page === eraserAnchor.anchor.page,
+            );
+            sendStrokeEdit(store, clipStrokes(normPath, targetStrokes, worldRadius / eraserAnchor.w), send);
+          } else {
+            const boardStrokes = state.strokes.filter((s) => !s.anchor);
+            sendStrokeEdit(store, clipStrokes(worldPath, boardStrokes, worldRadius), send);
+          }
         }
       }
 

@@ -7,6 +7,7 @@ import type {
   Role,
   SnapshotPayload,
   Stroke,
+  StrokeAnchor,
   TextObj,
   ToolAccess,
   ViewRect,
@@ -26,6 +27,7 @@ export type BoardTool = 'select' | 'pen' | 'eraser' | 'hand' | 'laser' | 'highli
 
 export interface LiveStroke extends BoardStroke {
   tool: 'pen' | 'highlighter';
+  anchor?: StrokeAnchor;
 }
 
 export interface ViewportSize {
@@ -123,6 +125,7 @@ export interface BoardState {
     author: Role,
     initialPts?: number[],
     tool?: 'pen' | 'highlighter',
+    anchor?: StrokeAnchor,
   ) => void;
   appendLiveStrokePoints: (id: string, pts: readonly number[]) => void;
   commitLiveStroke: (
@@ -132,6 +135,7 @@ export interface BoardState {
     width?: number,
     author?: Role,
     tool?: 'pen' | 'highlighter',
+    anchor?: StrokeAnchor,
   ) => BoardStroke;
 
   // Authoritative replica & object mutations
@@ -386,7 +390,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     setLastTrainerView: (lastTrainerView) => set({ lastTrainerView }),
     setLearnerMovedAway: (learnerMovedAway) => set({ learnerMovedAway }),
 
-    beginLiveStroke: (id, color, strokeWidth, author, initialPts = [], tool = 'pen') => {
+    beginLiveStroke: (id, color, strokeWidth, author, initialPts = [], tool = 'pen', anchor) => {
       const pts = [...initialPts];
       const live: LiveStroke = {
         id,
@@ -395,6 +399,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         width: strokeWidth,
         author,
         tool,
+        ...(anchor ? { anchor } : {}),
         bounds: computeStrokeBounds(pts, strokeWidth),
       };
       set((s) => ({
@@ -426,7 +431,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       }));
     },
 
-    commitLiveStroke: (id, committedPts, color, strokeWidth, author, tool) => {
+    commitLiveStroke: (id, committedPts, color, strokeWidth, author, tool, anchor) => {
       const state = get();
       const existing = state.liveStrokes[id];
       const finalColor = color ?? existing?.color ?? state.penColor;
@@ -435,6 +440,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         existing?.width ??
         Math.max(0.5, state.penWidthPx / state.camera.scale);
       const finalAuthor = author ?? existing?.author ?? state.role;
+      const finalAnchor = anchor ?? existing?.anchor;
       const pts = committedPts.length >= 2 ? [...committedPts] : [...(existing?.pts ?? [])];
       if (pts.length === 2) {
         pts.push(pts[0] ?? 0, pts[1] ?? 0);
@@ -448,6 +454,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
         width: finalWidth,
         author: finalAuthor,
         tool: tool ?? existing?.tool ?? 'pen',
+        ...(finalAnchor ? { anchor: finalAnchor } : {}),
       };
       const committed = state.replica.applyLocalStrokeCommit(stroke);
 
@@ -521,6 +528,20 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
       let liveStrokes = state.liveStrokes;
       if (msg.type === 'clear' && msg.payload.scope !== 'objects') {
         liveStrokes = {};
+      } else if (msg.type === 'stroke_begin') {
+        liveStrokes = {
+          ...liveStrokes,
+          [msg.payload.id]: {
+            id: msg.payload.id,
+            pts: [],
+            color: msg.payload.color,
+            width: msg.payload.width,
+            author: msg.from ?? (state.role === 'trainer' ? 'learner' : 'trainer'),
+            tool: msg.payload.tool,
+            ...(msg.payload.anchor ? { anchor: msg.payload.anchor } : {}),
+            bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+          },
+        };
       } else if (msg.type === 'stroke_commit') {
         const { [msg.payload.id]: _committed, ...remaining } = liveStrokes;
         liveStrokes = remaining;

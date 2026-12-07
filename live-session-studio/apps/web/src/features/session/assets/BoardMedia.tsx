@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, IconButton } from '../../../ui/primitives';
 import { sendObjectUpdate } from '../../board/boardActions';
 import type { BoardState } from '../../board/boardStore';
+import { drawStroke } from '../../board/StrokeCanvas';
 import type { SendRelayFn } from '../../board/viewSync';
 import { assetCopy as copy } from './assetStrings';
 import { YoutubeTile } from './YoutubeTile';
@@ -50,7 +51,10 @@ function PdfTile({ object, store, send, trainer }: MediaSyncProps & { object: Pd
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [status, setStatus] = useState<Status>('loading');
   const canvas = useRef<HTMLCanvasElement>(null);
+  const annotCanvas = useRef<HTMLCanvasElement>(null);
   const scale = useSettledScale(store);
+  const strokes = useStore(store, (s) => s.strokes);
+  const liveStrokes = useStore(store, (s) => s.liveStrokes);
   const page = object.currentPage ?? object.page;
   useEffect(() => {
     let closed = false;
@@ -73,28 +77,67 @@ function PdfTile({ object, store, send, trainer }: MediaSyncProps & { object: Pd
       if (closed || !canvas.current) return;
       const sketch = canvas.current;
       const natural = pdfPage.getViewport({ scale: 1 });
+      const expectedH = object.w * (natural.height / Math.max(1, natural.width));
+      if (trainer && send && Math.abs(object.h - expectedH) / Math.max(1, expectedH) > 0.01) {
+        sendObjectUpdate(store, object.id, { h: expectedH, numPages: document.numPages }, send);
+      }
       const resolution = Math.min(3072, Math.max(90, object.w * scale * window.devicePixelRatio));
-      const viewport = pdfPage.getViewport({ scale: resolution / Math.max(natural.width, natural.height) });
+      const viewport = pdfPage.getViewport({ scale: resolution / Math.max(1, natural.width) });
       sketch.width = Math.floor(viewport.width);
       sketch.height = Math.floor(viewport.height);
+      if (annotCanvas.current) {
+        annotCanvas.current.width = sketch.width;
+        annotCanvas.current.height = sketch.height;
+      }
       rendering = pdfPage.render({ canvas: sketch, viewport });
       await rendering.promise;
       if (!closed) setStatus('ready');
     }).catch(() => { if (!closed) setStatus('error'); });
     return () => { closed = true; rendering?.cancel(); };
-  }, [document, page, scale, object.w]);
+  }, [document, page, scale, object.w, object.h, object.id, store, send, trainer]);
 
-  const turnPage = (direction: number) => {
+  useEffect(() => {
+    const el = annotCanvas.current;
+    if (!el) return;
+    const w = Math.max(1, Math.round(object.w * scale * window.devicePixelRatio));
+    const h = Math.max(1, Math.round(object.h * scale * window.devicePixelRatio));
+    if (el.width !== w || el.height !== h) {
+      el.width = w;
+      el.height = h;
+    }
+    const ctx = el.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, el.width, el.height);
+    const inkColor = getComputedStyle(el).getPropertyValue('--studio-ink').trim() || '#0f172a';
+    const drawAnchored = (s: (typeof strokes)[number]) => {
+      if (s.anchor?.objectId !== object.id || s.anchor.page !== page) return;
+      const scaledPts: number[] = [];
+      for (let i = 0; i < s.pts.length; i += 2) {
+        scaledPts.push((s.pts[i] ?? 0) * el.width, (s.pts[i + 1] ?? 0) * el.height);
+      }
+      drawStroke(ctx, { ...s, pts: scaledPts, width: Math.max(1, s.width * el.width) }, inkColor);
+    };
+    for (const s of strokes) drawAnchored(s);
+    for (const ls of Object.values(liveStrokes)) drawAnchored(ls);
+  }, [strokes, liveStrokes, object.id, object.w, object.h, page, scale, status]);
+
+  const turnPage = async (direction: number) => {
     if (!document || !send) return;
     const next = Math.max(1, Math.min(document.numPages, page + direction));
-    sendObjectUpdate(store, object.id, { page: next, currentPage: next, numPages: document.numPages }, send);
+    const nextPage = await document.getPage(next);
+    const nat = nextPage.getViewport({ scale: 1 });
+    const nextH = object.w * (nat.height / Math.max(1, nat.width));
+    sendObjectUpdate(store, object.id, { page: next, currentPage: next, numPages: document.numPages, h: nextH }, send);
   };
   return <AssetStatus status={status}>
+    <div className="board-pdf-header">PDF</div>
     <canvas ref={canvas} className="board-pdf-page" />
+    <canvas ref={annotCanvas} className="board-pdf-annot" />
     {document && <div className="board-pdf-controls" onPointerDown={trainer ? (event) => event.stopPropagation() : undefined}>
-      {trainer && <IconButton label={copy.prev} disabled={page <= 1} onClick={() => turnPage(-1)}><ChevronLeft aria-hidden /></IconButton>}
+      {trainer && <IconButton label={copy.prev} disabled={page <= 1} onClick={() => void turnPage(-1)}><ChevronLeft aria-hidden /></IconButton>}
       <span data-testid="pdf-page-number">{page} / {document.numPages}</span>
-      {trainer && <IconButton label={copy.next} disabled={page >= document.numPages} onClick={() => turnPage(1)}><ChevronRight aria-hidden /></IconButton>}
+      {trainer && <IconButton label={copy.next} disabled={page >= document.numPages} onClick={() => void turnPage(1)}><ChevronRight aria-hidden /></IconButton>}
     </div>}
   </AssetStatus>;
 }

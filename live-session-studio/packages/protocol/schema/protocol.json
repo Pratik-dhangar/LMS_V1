@@ -83,6 +83,16 @@
       ],
       "additionalProperties": false
     },
+    "StrokeAnchor": {
+      "type": "object",
+      "description": "Anchors a stroke to a specific page of a PDF board object",
+      "properties": {
+        "objectId": { "type": "string" },
+        "page": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["objectId", "page"],
+      "additionalProperties": false
+    },
     "Stroke": {
       "type": "object",
       "description": "Completed ink stroke in unbounded world coordinates",
@@ -114,6 +124,9 @@
             "highlighter"
           ],
           "default": "pen"
+        },
+        "anchor": {
+          "$ref": "#/definitions/StrokeAnchor"
         }
       },
       "required": [
@@ -560,6 +573,9 @@
             "highlighter"
           ],
           "default": "pen"
+        },
+        "anchor": {
+          "$ref": "#/definitions/StrokeAnchor"
         }
       },
       "required": [
@@ -617,6 +633,9 @@
             "highlighter"
           ],
           "default": "pen"
+        },
+        "anchor": {
+          "$ref": "#/definitions/StrokeAnchor"
         }
       },
       "required": [

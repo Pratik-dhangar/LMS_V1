@@ -565,6 +565,34 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
             );
           }
 
+          if (obj.kind === 'pdf') {
+            return (
+              <div
+                key={obj.id}
+                data-object-id={obj.id}
+                data-testid={`object-${obj.id}`}
+                style={{
+                  position: 'absolute',
+                  left: `${effX}px`,
+                  top: `${effY}px`,
+                  width: `${effW}px`,
+                  height: `${effH}px`,
+                  zIndex: derived ? obj.z + 100 : obj.z,
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
+                }}
+                className={`board-pdf-object select-none ${
+                  isSelected ? 'board-selected' : ''
+                }`}
+              >
+                <RichTile object={obj} store={store} send={send} trainer={isTrainer} />
+                {isTrainer && !derived && <div data-resize-handle={obj.id} data-testid={`resize-handle-${obj.id}`}
+                  title={assetCopy.resize} className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded bg-white border border-slate-800 cursor-nwse-resize" />}
+              </div>
+            );
+          }
+
           return (
             <div
               key={obj.id}

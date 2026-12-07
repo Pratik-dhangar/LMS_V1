@@ -422,6 +422,8 @@ class InMemoryRoomState:
             "author": author,
             "tool": str(stroke_data.get("tool", "pen")),
         }
+        if stroke_data.get("anchor") is not None:
+            stroke_record["anchor"] = copy.deepcopy(stroke_data["anchor"])
         self.deleted_strokes.pop(stroke_id, None)
         self.strokes[stroke_id] = stroke_record
         self._pending.soft_deleted_stroke_ids.discard(stroke_id)

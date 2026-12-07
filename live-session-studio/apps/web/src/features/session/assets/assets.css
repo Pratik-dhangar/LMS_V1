@@ -14,8 +14,11 @@
 .board-media-status.loading { background: linear-gradient(135deg, var(--studio-subtle), var(--studio-line), var(--studio-subtle)); }
 .board-media-image, .board-uploaded-video { height: 100%; width: 100%; object-fit: contain; }
 .board-media-image, [data-load-state] video:not([controls]) { pointer-events: none; }
-.board-pdf-page { max-width: 100%; max-height: 100%; object-fit: contain; background: white; }
-.board-pdf-controls { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--studio-line); border-radius: 99px; white-space: nowrap; background: var(--studio-surface); }
+.board-pdf-object { position: relative; background: transparent; border: none; padding: 0; }
+.board-pdf-page { width: 100%; height: 100%; display: block; background: white; pointer-events: none; }
+.board-pdf-annot { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.board-pdf-header { position: absolute; bottom: calc(100% + 6px); left: 0; padding: 2px 6px; font-size: 12px; color: var(--studio-muted); background: transparent; cursor: grab; }
+.board-pdf-controls { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--studio-line); border-radius: 99px; white-space: nowrap; background: transparent; pointer-events: auto; }
 .board-media-enable { position: absolute; bottom: 8px; z-index: 1; }
 .board-youtube, .board-youtube iframe { width: 100%; height: 100%; border: 0; }
 .learner-workspace .board-youtube { pointer-events: none; }
