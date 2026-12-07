@@ -101,6 +101,8 @@ export function OptionsBar({
   const scale = useStore(boardStore, (s) => s.camera.scale);
   const settings = useStore(settingsStore);
   const [confirmClear, setConfirmClear] = useState<'strokes' | 'all' | null>(null);
+  const [colourOpen, setColourOpen] = useState(false);
+  const [fillOpen, setFillOpen] = useState(false);
 
   const selectedObjects: BoardObject[] = objects.filter((o) => selectedIds.includes(o.id));
   const { options, overflow } = resolveOptionsForState(tool, selectedObjects, role);
@@ -204,6 +206,8 @@ export function OptionsBar({
             key={id}
             label="Colour"
             side="top"
+            open={colourOpen}
+            onOpenChange={setColourOpen}
             trigger={
               <Button
                 className="options-colour-btn"
@@ -219,7 +223,15 @@ export function OptionsBar({
               </Button>
             }
           >
-            <SwatchGrid colours={colours} labels={labels} value={active} onChange={setActiveColour} />
+            <SwatchGrid
+              colours={colours}
+              labels={labels}
+              value={active}
+              onChange={(c) => {
+                setActiveColour(c);
+                setColourOpen(false);
+              }}
+            />
           </Popover>
         );
       }
@@ -262,6 +274,8 @@ export function OptionsBar({
             key={id}
             label="Fill"
             side="top"
+            open={fillOpen}
+            onOpenChange={setFillOpen}
             trigger={
               <Button className="options-colour-btn" data-testid="opt-fill" aria-label="Fill" title="Fill">
                 <span
@@ -284,6 +298,7 @@ export function OptionsBar({
                     settingsStore.getState().updateShape({ fill: null });
                     syncToolSettingsToBoard(tool, settingsStore.getState(), boardStore);
                   }
+                  setFillOpen(false);
                 }}
               >
                 No fill
@@ -299,6 +314,7 @@ export function OptionsBar({
                     settingsStore.getState().updateShape({ fill: colour });
                     syncToolSettingsToBoard(tool, settingsStore.getState(), boardStore);
                   }
+                  setFillOpen(false);
                 }}
               />
             </div>

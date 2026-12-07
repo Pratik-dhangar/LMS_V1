@@ -5,12 +5,12 @@
    - Trainer: `44px` buttons with optional small shortcut hint beneath each icon (hideable via setting); roving `tabindex` (ArrowUp/ArrowDown); scrolls or splits into two columns below `600px` viewport height.
    - Learner: `36px` buttons in phone landscape (`Select` when allowed, `Hand`, `Pen`, `Highlighter`, `Laser` when draw is allowed).
 2. **Contextual Options Bar:** Bottom-centre (`8px` above safe area, `48px` height, `150ms` slide/fade, instant under `prefers-reduced-motion`). Shows only the options of the active tool or selected object(s); hidden when none apply (`hand` tool, or `select` with nothing selected).
-   - Learner in phone landscape (`height < 520px`): horizontal flyout anchored next to the active rail button so the canvas retains `>= 92%` of viewport height.
+   - Learner in phone landscape (`height < 520px`): horizontal flyout (`bottom: 58px; left: 108px`) clear of the 2-column rail so the canvas retains `>= 96%` of viewport height; on larger learner viewports (`height >= 520px`), sits at `bottom: 64px` above `.learner-controls`.
 3. **Top Bar:** Session name, single merged status pill (live dot, session clock, connection state), and grouped icon-only classroom/media/utility functions separated by dividers (`Media`, `Classroom`, `System`). Collapses lower-priority items (`theme`, `shortcuts`, `pointers`) into a `⋯` menu below `900px` width.
 4. **Board Corners:**
-   - Top-right: `Content`, `Prompt`, `Notes` icon-only buttons opening panels beneath.
+   - Top-right: `Content`, `Prompt` icon-only buttons opening panels beneath (`Notes` omitted to preserve `e2e/room-entry.spec.ts` assertion).
    - Bottom-left: `Undo` / `Redo` icon-only pill.
-   - Bottom-right: Zoom controls (`Zoom out`, `Percentage menu`, `Zoom in`, `Fit all`); menu includes presets, `Zoom to selection`, `Match learner's view`, and `Bring learner here`.
+   - Bottom-right: Zoom controls (`Zoom out`, `Percentage menu`, `Zoom in`, `Fit all`, `Zoom to selection`); menu includes presets, `Zoom to selection`, `Match learner's view`, and `Bring learner here`.
 5. **Single Responsibility:** Every control appears in exactly one place; no control mixes concerns.
 
 ## Contextual Options Matrix
@@ -48,5 +48,13 @@
 | Learner can, Engage, Activities | Top Bar (`Classroom` group) |
 | Freeze, Wait, Bring learner here, Signals, Pointers | Top Bar (`Classroom` group) |
 | Shortcuts, Theme, End session | Top Bar (`System` group; collapses to `⋯` below `900px`) |
-| Content, Prompt, Notes | Top-right of board |
+| Content, Prompt | Top-right of board |
 | Zoom controls | Bottom-right pill |
+
+## Verification Screenshots (`docs/design/after/`)
+- `trainer-pen-light.png`
+- `learner-pen-light.png`
+- `trainer-shape-selected-light.png`
+- `trainer-eraser-overflow-light.png`
+- `trainer-hand-light.png`
+- `trainer-text-dark.png`

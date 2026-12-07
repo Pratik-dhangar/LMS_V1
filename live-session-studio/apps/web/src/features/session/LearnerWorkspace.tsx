@@ -154,7 +154,6 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
           settingsStore={settingsStore}
           send={rt.send}
           variant={isPhoneLandscape ? 'flyout' : 'bar'}
-          flyoutTop={isPhoneLandscape ? 16 : undefined}
         />
         <div className="learner-control-wrap"><div className="learner-controls" role="group" aria-label={copy.controls}>
           <IconButton label={mic ? copy.disableMic : copy.enableMic} onClick={() => media.devices.toggle('mic')} aria-pressed={mic}>

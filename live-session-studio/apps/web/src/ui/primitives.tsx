@@ -1,4 +1,4 @@
-import { forwardRef, useRef, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
+import { forwardRef, useRef, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixPopover from '@radix-ui/react-popover';
 import * as RadixSwitch from '@radix-ui/react-switch';
@@ -21,8 +21,9 @@ export const IconButton = forwardRef<
   ref,
 ) {
   const tip = tooltip ?? title ?? label;
+  const expanded = Boolean(props['aria-expanded'] && props['aria-expanded'] !== 'false');
   return (
-    <Tooltip label={tip} side={tooltipSide}>
+    <Tooltip label={tip} side={tooltipSide} disabled={expanded}>
       <Button ref={ref} className={`ui-icon-button ${className}`} aria-label={label} {...props} />
     </Tooltip>
   );
@@ -63,19 +64,52 @@ export function Popover({ trigger, children, label, side = 'bottom', ...props }:
   );
 }
 
-export function Tooltip({
-  children,
-  label,
-  side = 'top',
-}: {
-  children: ReactElement;
-  label: string;
-  side?: 'top' | 'right' | 'bottom' | 'left';
-}) {
+export const Tooltip = forwardRef<
+  HTMLButtonElement,
+  {
+    children: ReactElement;
+    label: string;
+    side?: 'top' | 'right' | 'bottom' | 'left';
+    disabled?: boolean;
+  } & ComponentPropsWithoutRef<'button'>
+>(function Tooltip({ children, label, side = 'top', disabled = false, ...props }, ref) {
+  const [open, setOpen] = useState(false);
+  const pointerInsideRef = useRef(false);
+  const insideDialogRef = useRef(false);
+  const expanded = disabled || props['aria-expanded'] === true || props['aria-expanded'] === 'true';
   return (
     <RadixTooltip.Provider delayDuration={500} skipDelayDuration={250}>
-      <RadixTooltip.Root>
-        <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
+      <RadixTooltip.Root
+        open={!expanded && open}
+        onOpenChange={(next) => {
+          if (!next) {
+            setOpen(false);
+            return;
+          }
+          if (!expanded && (!insideDialogRef.current || pointerInsideRef.current)) {
+            setOpen(true);
+          }
+        }}
+      >
+        <RadixTooltip.Trigger
+          ref={ref}
+          asChild
+          {...props}
+          onPointerEnter={(e) => {
+            pointerInsideRef.current = true;
+            props.onPointerEnter?.(e);
+          }}
+          onPointerLeave={(e) => {
+            pointerInsideRef.current = false;
+            props.onPointerLeave?.(e);
+          }}
+          onFocus={(e) => {
+            insideDialogRef.current = Boolean(e.currentTarget.closest('[role="dialog"]'));
+            props.onFocus?.(e);
+          }}
+        >
+          {children}
+        </RadixTooltip.Trigger>
         <RadixTooltip.Portal>
           <RadixTooltip.Content className="ui-tooltip" side={side} sideOffset={6}>
             {label}
@@ -84,7 +118,7 @@ export function Tooltip({
       </RadixTooltip.Root>
     </RadixTooltip.Provider>
   );
-}
+});
 
 export function Dialog({ title, description, children, trigger, contentClassName = '', ...props }: {
   title: string;

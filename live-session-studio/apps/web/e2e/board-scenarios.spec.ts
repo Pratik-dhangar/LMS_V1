@@ -170,7 +170,7 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
       // ---------------- SCENARIO 1 ----------------
       console.log(`[SCENARIO 1 (${mode})] Trainer adds bucket "Fruits" + Apple & Banana; learner drags both into bucket`);
       await trainerPage.getByTestId('tool-select').click();
-      if (mode === 'server') await trainerPage.getByTestId('bucket-popover').click();
+      if (mode === 'server') await trainerPage.getByTestId('tool-insert').click();
       await trainerPage.getByTestId('add-bucket').click();
       if (mode === 'server') await trainerPage.keyboard.press('Escape');
       const bucketId = (await getTrainerObjects()).find((object) => object.kind === 'bucket')!.id;
@@ -451,7 +451,8 @@ test.describe('Phase 3 Board Scenarios (2 contexts: 1440x900 Trainer & 844x390 L
         await expect(latePage.getByTestId(`object-${bananaId}`)).toHaveCount(0);
         await trainerPage.getByTestId('undo-btn').click();
         await expect(latePage.getByTestId(`bucket-count-${bucketId}`)).toHaveText('1');
-        await trainerPage.getByTestId('clear-popover').click();
+        await trainerPage.getByTestId('tool-eraser').click();
+        await trainerPage.getByTestId('opt-overflow').click();
         await trainerPage.getByRole('button', { name: 'Clear everything' }).click();
         await trainerPage.getByRole('dialog').getByRole('button', { name: 'Clear everything' }).click();
         await expect.poll(contents).toEqual([0, 0, 0]);

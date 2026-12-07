@@ -32,16 +32,16 @@ test.describe('Learner workspace', () => {
         if (viewport.height < 520) expect(boardBox.height / viewport.height).toBeGreaterThanOrEqual(.96);
         const tools = page.getByRole('group', { name: 'Board tools' });
         await expect(tools).toHaveCSS('flex-direction', 'column');
-        const palette = page.getByRole('button', { name: 'Choose pen color' });
+        const palette = page.getByTestId('opt-colour');
         await palette.tap();
-        const drawer = page.getByRole('dialog', { name: 'Choose pen color' });
+        const drawer = page.getByRole('dialog', { name: 'Colour' });
         await expect(drawer).toBeVisible();
         const red = drawer.getByRole('button', { name: 'Red' });
         const purple = drawer.getByRole('button', { name: 'Purple' });
         const [redBox, purpleBox, paletteBox] = await Promise.all([red.boundingBox(), purple.boundingBox(), palette.boundingBox()]);
         expect(purpleBox!.y).toBe(redBox!.y);
         expect(purpleBox!.x).toBeGreaterThan(redBox!.x);
-        expect(redBox!.x).toBeGreaterThan(paletteBox!.x + paletteBox!.width);
+        expect(redBox!.x).toBeGreaterThanOrEqual(paletteBox!.x);
         await red.tap();
         await expect(drawer).toBeHidden();
         await expect(page.getByTestId('tool-pen')).toHaveAttribute('aria-pressed', 'true');
@@ -73,12 +73,12 @@ test.describe('Learner workspace', () => {
       const learnerPage = await learner.newPage();
       await trainerPage.goto(`/session/${room.roomId}`);
       await learnerPage.goto(`/session/${room.roomId}`);
-      await expect(learnerPage.getByTestId('learner-palette')).toBeVisible();
+      await expect(learnerPage.getByTestId('tool-pen')).toBeEnabled();
       await trainerPage.getByTestId('learner-access-popover').click();
       await trainerPage.getByTestId('toggle-learner-draw').click();
-      await expect(learnerPage.getByTestId('learner-palette')).toBeHidden();
+      await expect(learnerPage.getByTestId('tool-pen')).toBeDisabled();
       await trainerPage.getByTestId('toggle-learner-draw').click();
-      await expect(learnerPage.getByTestId('learner-palette')).toBeVisible();
+      await expect(learnerPage.getByTestId('tool-pen')).toBeEnabled();
 
       const nextTab = await learner.newPage();
       await nextTab.goto(`/session/${room.roomId}`);

@@ -66,11 +66,10 @@ test('native shapes edit, resize, style, move, endpoint, delete and undo identic
     await expect.poll(async () => (await objects(l)).find(o => o.id === rectId)!.w).toBeCloseTo(before.w);
     await t.keyboard.press('Control+Shift+z');
     await expect.poll(async () => (await objects(l)).find(o => o.id === rectId)!.w).toBeCloseTo(resized.w);
-    await t.getByTestId('pen-style-popover').click();
-    const style = t.getByRole('dialog', { name: 'Colour and size', exact: true });
-    await style.locator('.session-swatches').nth(0).getByRole('button', { name: 'Red', exact: true }).click();
-    await style.locator('.session-swatches').nth(2).getByRole('button', { name: 'Blue', exact: true }).click();
-    await t.keyboard.press('Escape');
+    await t.getByTestId('opt-colour').click();
+    await t.getByRole('dialog', { name: 'Colour' }).getByRole('button', { name: 'Red', exact: true }).click();
+    await t.getByTestId('opt-fill').click();
+    await t.getByRole('dialog', { name: 'Fill' }).getByRole('button', { name: 'Blue', exact: true }).click();
     await expect.poll(async () => (await objects(l)).find(o => o.id === rectId)).toMatchObject({ stroke: '#dc2626', fill: '#2563eb' });
     await rectangle.hover(); const box = (await rectangle.boundingBox())!;
     await t.mouse.move(box.x + 30, box.y + 30); await t.mouse.down();
@@ -96,8 +95,12 @@ test('highlighter is shared and erasable; paused pen snaps a clean ellipse and S
   const { t, l, close } = await pair(browser);
   try {
     await resetStudioZoom(t);
-    await t.getByTestId('pen-style-popover').click();
+    await t.getByTestId('tool-pen').click();
+    await t.getByTestId('opt-overflow').click();
     await expect(t.getByRole('switch', { name: 'Snap shapes' })).toBeChecked();
+    await t.keyboard.press('Escape');
+    await t.getByTestId('tool-highlighter').click();
+    await t.getByTestId('opt-colour').click();
     for (const color of ['Yellow', 'Green', 'Pink', 'Blue']) await expect(t.getByRole('button', { name: `${color} highlighter` })).toBeVisible();
     await t.keyboard.press('Escape');
     const hostView = await view(t);
@@ -137,7 +140,7 @@ test('highlighter is shared and erasable; paused pen snaps a clean ellipse and S
     expect(Math.atan2(line[3]! - line[1]!, line[2]! - line[0]!) * 180 / Math.PI).toBeCloseTo(15);
     await expect.poll(() => strokes(l)).toEqual(await strokes(t));
     await t.getByTestId('learner-access-popover').click(); await t.getByTestId('toggle-learner-draw').click(); await t.keyboard.press('Escape');
-    await expect(l.getByRole('button', { name: 'Highlighter', exact: true })).toHaveCount(0);
+    await expect(l.getByRole('button', { name: 'Highlighter', exact: true })).toBeDisabled();
   } finally { await close(); }
 });
 

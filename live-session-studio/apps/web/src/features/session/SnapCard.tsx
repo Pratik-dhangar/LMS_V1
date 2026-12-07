@@ -2,13 +2,14 @@ import { useRef, useState, type PointerEvent, type ReactNode, type Ref } from 'r
 
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
-export function SnapCard({ children, className, testId, cardRef }: {
+export function SnapCard({ children, className, testId, cardRef, initialCorner = 'top-left' }: {
   children: ReactNode;
   className: string;
   testId: string;
   cardRef?: Ref<HTMLDivElement>;
+  initialCorner?: Corner;
 }) {
-  const [corner, setCorner] = useState<Corner>('top-left');
+  const [corner, setCorner] = useState<Corner>(initialCorner);
   const drag = useRef<{ id: number; x: number; y: number; card: DOMRect; area: DOMRect } | null>(null);
   const position = (event: PointerEvent<HTMLDivElement>, start: NonNullable<typeof drag.current>) => ({
     x: Math.max(start.area.left, Math.min(start.area.right - start.card.width, start.card.left + event.clientX - start.x)),

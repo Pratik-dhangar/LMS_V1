@@ -17,11 +17,16 @@
 }
 
 .options-bar-flyout {
-  left: 56px;
-  bottom: auto;
+  left: 108px;
+  bottom: 58px;
+  top: auto;
   transform: none;
   height: 42px;
   padding: 3px 6px;
+}
+
+.learner-workspace .options-bar:not(.options-bar-flyout) {
+  bottom: calc(64px + env(safe-area-inset-bottom));
 }
 
 @keyframes options-bar-in {

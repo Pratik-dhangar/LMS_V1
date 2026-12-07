@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
+import * as RadixPopover from '@radix-ui/react-popover';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand/vanilla';
 import { Button, IconButton, Popover, Toggle } from '../../../ui/primitives';
@@ -42,7 +43,9 @@ export function ToolRail({
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selectTool = (next: BoardTool) => {
-    boardStore.getState().setTool(next);
+    const state = boardStore.getState();
+    state.setTool(next);
+    if (next !== 'select' && state.selectedIds.length > 0) state.setSelection([]);
     syncToolSettingsToBoard(next, settingsStore.getState(), boardStore);
   };
 
@@ -99,6 +102,7 @@ export function ToolRail({
     id: BoardTool,
     overrideLabel?: string,
     overrideTestId?: string,
+    disabled?: boolean,
   ) => {
     const def = TOOL_REGISTRY[id];
     const Comp = Icon[def.icon];
@@ -115,6 +119,7 @@ export function ToolRail({
         className="tool-btn rail-tool-btn"
         data-tool-active={active ? 'true' : undefined}
         aria-pressed={active}
+        disabled={disabled}
         data-testid={overrideTestId ?? `tool-${id}`}
         onClick={() => selectTool(id)}
       >
@@ -134,8 +139,9 @@ export function ToolRail({
     const hasAny = access.select || access.view || access.draw;
     if (!hasAny) return null;
     return (
-      <nav
+      <div
         ref={railRef}
+        role="group"
         className="tool-rail tool-rail-learner"
         aria-label="Board tools"
         data-testid="tool-rail"
@@ -143,10 +149,10 @@ export function ToolRail({
       >
         {access.select && renderToolBtn('select')}
         {access.view && renderToolBtn('hand')}
-        {access.draw && renderToolBtn('pen')}
-        {access.draw && renderToolBtn('highlighter')}
-        {access.draw && renderToolBtn('laser', 'Laser pointer')}
-      </nav>
+        {renderToolBtn('pen', undefined, undefined, !access.draw)}
+        {renderToolBtn('highlighter', undefined, undefined, !access.draw)}
+        {renderToolBtn('laser', 'Laser pointer', undefined, !access.draw)}
+      </div>
     );
   }
 
@@ -159,8 +165,9 @@ export function ToolRail({
   const ArrowIcon = Icon[TOOL_REGISTRY[lastArrow].icon as IconName];
 
   return (
-    <nav
+    <div
       ref={railRef}
+      role="group"
       className="tool-rail tool-rail-trainer"
       aria-label="Drawing tools"
       data-testid="tool-rail"
@@ -244,15 +251,9 @@ export function ToolRail({
       {renderToolBtn('eraser')}
 
       <span className="rail-divider" aria-hidden />
-      <div className="rail-flyout-wrap">
-        <Popover
-          label="Shapes"
-          side="right"
-          open={shapesOpen}
-          onOpenChange={(next) => {
-            if (!next) setShapesOpen(false);
-          }}
-          trigger={
+      <RadixPopover.Root open={shapesOpen} onOpenChange={setShapesOpen}>
+        <RadixPopover.Anchor asChild>
+          <div className="rail-flyout-wrap">
             <IconButton
               data-rail-item="true"
               tabIndex={nextTabIndex()}
@@ -266,15 +267,7 @@ export function ToolRail({
               onPointerDown={() => startHold(() => setShapesOpen(true))}
               onPointerUp={cancelHold}
               onPointerLeave={cancelHold}
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest('[data-flyout-chevron]')) {
-                  e.preventDefault();
-                  setShapesOpen((o) => !o);
-                  return;
-                }
-                e.preventDefault();
-                selectTool(lastShape);
-              }}
+              onClick={() => selectTool(lastShape)}
             >
               <span className="rail-btn-inner">
                 <ShapeIcon aria-hidden />
@@ -284,45 +277,48 @@ export function ToolRail({
                   </span>
                 )}
               </span>
-              <span className="rail-corner-chevron" data-flyout-chevron="shapes" aria-hidden>
-                <Icon.ChevronRight width={10} height={10} />
-              </span>
             </IconButton>
-          }
-        >
-          <div className="rail-flyout-menu">
-            {SHAPE_TOOLS.map((sId) => {
-              const d = TOOL_REGISTRY[sId];
-              const SIcon = Icon[d.icon];
-              return (
-                <Button
-                  key={sId}
-                  aria-pressed={tool === sId}
-                  onClick={() => {
-                    settingsStore.getState().updateShape({ lastShape: sId });
-                    selectTool(sId);
-                    setShapesOpen(false);
-                  }}
-                >
-                  <SIcon width={16} height={16} aria-hidden />
-                  <span>{d.label}</span>
-                  <kbd className="rail-menu-kbd">{d.shortcut}</kbd>
-                </Button>
-              );
-            })}
+            <button
+              type="button"
+              className="rail-corner-chevron"
+              aria-label="More shapes"
+              data-testid="shapes-flyout-trigger"
+              onClick={() => setShapesOpen((o) => !o)}
+            >
+              <Icon.ChevronRight width={10} height={10} aria-hidden />
+            </button>
           </div>
-        </Popover>
-      </div>
+        </RadixPopover.Anchor>
+          <RadixPopover.Portal>
+            <RadixPopover.Content aria-label="Shapes" className="ui-popover" side="right" sideOffset={10} collisionPadding={10}>
+              <div className="rail-flyout-menu">
+                {SHAPE_TOOLS.map((sId) => {
+                  const d = TOOL_REGISTRY[sId];
+                  const SIcon = Icon[d.icon];
+                  return (
+                    <Button
+                      key={sId}
+                      aria-pressed={tool === sId}
+                      onClick={() => {
+                        settingsStore.getState().updateShape({ lastShape: sId });
+                        selectTool(sId);
+                        setShapesOpen(false);
+                      }}
+                    >
+                      <SIcon width={16} height={16} aria-hidden />
+                      <span>{d.label}</span>
+                      <kbd className="rail-menu-kbd">{d.shortcut}</kbd>
+                    </Button>
+                  );
+                })}
+              </div>
+            </RadixPopover.Content>
+          </RadixPopover.Portal>
+      </RadixPopover.Root>
 
-      <div className="rail-flyout-wrap">
-        <Popover
-          label="Arrow and Line"
-          side="right"
-          open={arrowOpen}
-          onOpenChange={(next) => {
-            if (!next) setArrowOpen(false);
-          }}
-          trigger={
+      <RadixPopover.Root open={arrowOpen} onOpenChange={setArrowOpen}>
+        <RadixPopover.Anchor asChild>
+          <div className="rail-flyout-wrap">
             <IconButton
               data-rail-item="true"
               tabIndex={nextTabIndex()}
@@ -336,15 +332,7 @@ export function ToolRail({
               onPointerDown={() => startHold(() => setArrowOpen(true))}
               onPointerUp={cancelHold}
               onPointerLeave={cancelHold}
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest('[data-flyout-chevron]')) {
-                  e.preventDefault();
-                  setArrowOpen((o) => !o);
-                  return;
-                }
-                e.preventDefault();
-                selectTool(lastArrow);
-              }}
+              onClick={() => selectTool(lastArrow)}
             >
               <span className="rail-btn-inner">
                 <ArrowIcon aria-hidden />
@@ -354,40 +342,49 @@ export function ToolRail({
                   </span>
                 )}
               </span>
-              <span className="rail-corner-chevron" data-flyout-chevron="arrow" aria-hidden>
-                <Icon.ChevronRight width={10} height={10} />
-              </span>
             </IconButton>
-          }
-        >
-          <div className="rail-flyout-menu">
-            {ARROW_TOOLS.map((aId) => {
-              const d = TOOL_REGISTRY[aId];
-              const AIcon = Icon[d.icon];
-              return (
-                <Button
-                  key={aId}
-                  aria-pressed={tool === aId}
-                  onClick={() => {
-                    settingsStore.getState().updateArrow({ lastArrow: aId });
-                    selectTool(aId);
-                    setArrowOpen(false);
-                  }}
-                >
-                  <AIcon width={16} height={16} aria-hidden />
-                  <span>{d.label}</span>
-                  <kbd className="rail-menu-kbd">{d.shortcut}</kbd>
-                </Button>
-              );
-            })}
+            <button
+              type="button"
+              className="rail-corner-chevron"
+              aria-label="More lines"
+              data-testid="arrow-flyout-trigger"
+              onClick={() => setArrowOpen((o) => !o)}
+            >
+              <Icon.ChevronRight width={10} height={10} aria-hidden />
+            </button>
           </div>
-        </Popover>
-      </div>
+        </RadixPopover.Anchor>
+          <RadixPopover.Portal>
+            <RadixPopover.Content aria-label="Arrow and Line" className="ui-popover" side="right" sideOffset={10} collisionPadding={10}>
+              <div className="rail-flyout-menu">
+                {ARROW_TOOLS.map((aId) => {
+                  const d = TOOL_REGISTRY[aId];
+                  const AIcon = Icon[d.icon];
+                  return (
+                    <Button
+                      key={aId}
+                      aria-pressed={tool === aId}
+                      onClick={() => {
+                        settingsStore.getState().updateArrow({ lastArrow: aId });
+                        selectTool(aId);
+                        setArrowOpen(false);
+                      }}
+                    >
+                      <AIcon width={16} height={16} aria-hidden />
+                      <span>{d.label}</span>
+                      <kbd className="rail-menu-kbd">{d.shortcut}</kbd>
+                    </Button>
+                  );
+                })}
+              </div>
+            </RadixPopover.Content>
+          </RadixPopover.Portal>
+      </RadixPopover.Root>
 
       {renderToolBtn('text')}
 
       <span className="rail-divider" aria-hidden />
       {renderToolBtn('laser')}
-    </nav>
+    </div>
   );
 }

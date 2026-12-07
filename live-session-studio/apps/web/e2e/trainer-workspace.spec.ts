@@ -20,8 +20,8 @@ for (const viewport of viewports) {
       await expect(page.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
       await expect(page.getByRole('button', { name: /learner frame/i })).toHaveCount(0);
 
-      for (const id of ['pen-style', 'learner-access', 'engage', 'activities', 'bucket', 'clear']) {
-        const trigger = page.getByTestId(`${id}-popover`);
+      for (const id of ['learner-access-popover', 'engage-popover', 'activities-popover', 'tool-insert', 'opt-colour']) {
+        const trigger = page.getByTestId(id);
         await trigger.focus();
         await page.keyboard.press('Enter');
         const popup = page.getByRole('dialog');
@@ -84,7 +84,7 @@ test('spawns the same visible bucket size at different zooms and keeps labels re
     const reset = page.getByRole('button', { name: 'Zoom presets', exact: true });
     await resetStudioZoom(page);
     const spawn = async () => {
-      await page.getByTestId('bucket-popover').click();
+      await page.getByTestId('tool-insert').click();
       await page.getByTestId('add-bucket').click();
       await page.keyboard.press('Escape');
     };

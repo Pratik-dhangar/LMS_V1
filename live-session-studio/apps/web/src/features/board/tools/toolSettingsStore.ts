@@ -74,7 +74,7 @@ export function createToolSettingsStore(role: Role): StoreApi<ToolSettingsState>
     },
     highlighter: {
       color: '#facc15',
-      widthPx: 6,
+      widthPx: 4,
       ...saved.highlighter,
     },
     eraser: {

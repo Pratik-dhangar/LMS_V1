@@ -135,7 +135,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
     const view = toView(state.camera, state.viewport.width, state.viewport.height);
     const buckets = state.objects.filter((object): object is BucketObj => object.kind === 'bucket');
     const video = videoCard.current;
-    const leftInset = video?.dataset['corner']?.endsWith('left') ? video.offsetWidth + 36 : 36;
+    const leftInset = video?.dataset['corner']?.endsWith('left') ? video.offsetLeft + video.offsetWidth + 18 : 74;
     const insetX = Math.min(view.w * 0.36, leftInset / state.camera.scale);
     const insetY = Math.min(view.h * 0.2, 60 / state.camera.scale);
     const w = BUCKET_DEFAULT_WIDTH / state.camera.scale;
