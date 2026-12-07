@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import {
-  Circle, Eraser, Hand, LayoutGrid, Mic, MicOff, MousePointer2, Package, Palette, PenLine,
-  Redo2, Smile, Sparkles, Star, Trash2, Undo2, UserRound, Video, VideoOff,
+  AlignCenter, AlignLeft, AlignRight, Bold, Circle, Eraser, Hand, LayoutGrid, Mic, MicOff, MousePointer2, Package, Palette, PenLine,
+  Redo2, Smile, Sparkles, Star, Trash2, Type, Undo2, UserRound, Video, VideoOff,
 } from 'lucide-react';
 import type { ToolAccess } from '@live-session-studio/protocol';
 import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives';
@@ -17,7 +17,8 @@ import { Balloon } from './widgets/SharedWidgets';
 import { TeachingTools } from './TeachingTools';
 import { shortcutLabel } from '../board/shortcuts';
 
-const tools = { pen: PenLine, eraser: Eraser, hand: Hand, select: MousePointer2 };
+const tools = { pen: PenLine, eraser: Eraser, text: Type, hand: Hand, select: MousePointer2 };
+const textSizes = [['S', 24], ['M', 36], ['L', 56], ['XL', 84]] as const;
 const permissionKeys: Array<keyof ToolAccess> = ['select', 'drag', 'draw', 'view'];
 const stickers = [Circle, Smile, Balloon, Star] as const;
 const stickerTypes = ['bubbles', 'smileys', 'balloons', 'stars'] as const;
@@ -49,6 +50,11 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
   const redoCount = useStore(rt.boardStore, (state) => state.redoCount);
   const selection = useStore(rt.boardStore, (state) => state.selectedIds);
   const selectedBucket = useStore(rt.boardStore, (state) => state.objects.find((object) => object.kind === 'bucket' && object.id === state.selectedIds[0]));
+  const selectedText = useStore(rt.boardStore, (state) => state.objects.find((object) => object.kind === 'text' && object.id === state.selectedIds[0]));
+  const textFontSize = useStore(rt.boardStore, (state) => state.textFontSize);
+  const textBold = useStore(rt.boardStore, (state) => state.textBold);
+  const textAlign = useStore(rt.boardStore, (state) => state.textAlign);
+  const scale = useStore(rt.boardStore, (state) => state.camera.scale);
   const stopwatch = useStore(rt.boardStore, (state) => state.ephemeralState.stopwatch);
   const music = useStore(rt.boardStore, (state) => state.ephemeralState.music);
   const calculator = useStore(rt.boardStore, (state) => state.ephemeralState.calculator);
@@ -81,15 +87,99 @@ export function TrainerDock({ rt, addBucket, devices }: { rt: SessionRuntime; ad
   const musicPlaying = music?.action !== undefined && music.action !== 'stop';
   const setMusic = (nextTrack: string, nextVolume: number) => publish(rt, 'music', { action: 'play', track: nextTrack, volume: nextVolume });
 
+  const activeTextBold = selectedText?.kind === 'text' ? Boolean(selectedText.bold) : textBold;
+  const activeTextAlign = selectedText?.kind === 'text' ? (selectedText.align ?? 'left') : textAlign;
+  const activeTextSizePx = selectedText?.kind === 'text' ? Math.round((selectedText.fontSize ?? 24) * scale) : textFontSize;
+
   return <>
     <div className="session-dock-wrap">
+      {(currentTool === 'text' || selectedText?.kind === 'text') && (
+        <div className="session-text-toolbar" role="toolbar" aria-label="Text formatting">
+          {textSizes.map(([label, px]) => (
+            <Button
+              key={label}
+              aria-label={`Text size ${label}`}
+              aria-pressed={Math.abs(activeTextSizePx - px) <= 4}
+              onClick={() => {
+                board().setTextFontSize(px);
+                const fontSize = px / board().camera.scale;
+                if (selectedText?.kind === 'text') {
+                  updateObjectWithHistory(rt.boardStore, selectedText.id, { fontSize }, rt.send);
+                } else if (board().pendingTextDraft) {
+                  board().setPendingTextDraft({ ...board().pendingTextDraft!, fontSize });
+                }
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+          <span className="dock-separator" aria-hidden />
+          <IconButton
+            label="Bold"
+            aria-pressed={activeTextBold}
+            onClick={() => {
+              const next = !activeTextBold;
+              board().setTextBold(next);
+              if (selectedText?.kind === 'text') {
+                updateObjectWithHistory(rt.boardStore, selectedText.id, { bold: next }, rt.send);
+              } else if (board().pendingTextDraft) {
+                board().setPendingTextDraft({ ...board().pendingTextDraft!, bold: next });
+              }
+            }}
+          >
+            <Bold aria-hidden />
+          </IconButton>
+          <IconButton
+            label="Align left"
+            aria-pressed={activeTextAlign === 'left'}
+            onClick={() => {
+              board().setTextAlign('left');
+              if (selectedText?.kind === 'text') {
+                updateObjectWithHistory(rt.boardStore, selectedText.id, { align: 'left' }, rt.send);
+              } else if (board().pendingTextDraft) {
+                board().setPendingTextDraft({ ...board().pendingTextDraft!, align: 'left' });
+              }
+            }}
+          >
+            <AlignLeft aria-hidden />
+          </IconButton>
+          <IconButton
+            label="Align center"
+            aria-pressed={activeTextAlign === 'center'}
+            onClick={() => {
+              board().setTextAlign('center');
+              if (selectedText?.kind === 'text') {
+                updateObjectWithHistory(rt.boardStore, selectedText.id, { align: 'center' }, rt.send);
+              } else if (board().pendingTextDraft) {
+                board().setPendingTextDraft({ ...board().pendingTextDraft!, align: 'center' });
+              }
+            }}
+          >
+            <AlignCenter aria-hidden />
+          </IconButton>
+          <IconButton
+            label="Align right"
+            aria-pressed={activeTextAlign === 'right'}
+            onClick={() => {
+              board().setTextAlign('right');
+              if (selectedText?.kind === 'text') {
+                updateObjectWithHistory(rt.boardStore, selectedText.id, { align: 'right' }, rt.send);
+              } else if (board().pendingTextDraft) {
+                board().setPendingTextDraft({ ...board().pendingTextDraft!, align: 'right' });
+              }
+            }}
+          >
+            <AlignRight aria-hidden />
+          </IconButton>
+        </div>
+      )}
       <div ref={dock} className="session-dock" role="group" aria-label={copy.trainerTools}>
         <IconButton label={copy.mic} aria-pressed={mic} onClick={() => devices.toggle('mic')}>{mic ? <Mic aria-hidden /> : <MicOff aria-hidden />}</IconButton>
         <IconButton label={copy.camera} aria-pressed={camera} onClick={() => devices.toggle('camera')}>{camera ? <Video aria-hidden /> : <VideoOff aria-hidden />}</IconButton>
         <MediaSettings devices={devices} signalSound={{ enabled: signalSound, onChange: enabled => board().setSignalSound(enabled) }} />
         <TeachingTools rt={rt} trainer />
         <span className="dock-separator" aria-hidden />
-        {Object.entries(tools).map(([id, Icon]) => <IconButton key={id} label={shortcutLabel(id as keyof typeof tools)} aria-pressed={currentTool === id}
+        {Object.entries(tools).map(([id, Icon]) => <IconButton key={id} label={id === 'text' ? 'Text' : shortcutLabel(id as keyof typeof tools)} title={shortcutLabel(id as keyof typeof tools)} aria-pressed={currentTool === id}
           data-testid={`tool-${id}`} onClick={() => board().setTool(id as BoardTool)}><Icon aria-hidden /></IconButton>)}
         <Group label={copy.penStyle} icon={<Palette aria-hidden />} testId="pen-style-popover">
           <h3 className="session-pop-title">{copy.penColour}</h3>

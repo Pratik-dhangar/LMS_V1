@@ -61,8 +61,18 @@ export interface BoardState {
   shapeFill: string | null;
   snapShapes: boolean;
   signalSound: boolean;
+  editingTextId: string | null;
+  pendingTextDraft: TextObj | null;
+  textFontSize: number;
+  textBold: boolean;
+  textAlign: 'left' | 'center' | 'right';
   setSnapShapes: (enabled: boolean) => void;
   setSignalSound: (enabled: boolean) => void;
+  setEditingTextId: (id: string | null) => void;
+  setPendingTextDraft: (draft: TextObj | null) => void;
+  setTextFontSize: (size: number) => void;
+  setTextBold: (bold: boolean) => void;
+  setTextAlign: (align: 'left' | 'center' | 'right') => void;
   replaceLiveStrokePoints: (id: string, pts: number[]) => void;
   setHighlighterColor: (color: string) => void;
   setShapeFill: (color: string | null) => void;
@@ -242,8 +252,18 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     shapeFill: null,
     snapShapes: true,
     signalSound: true,
+    editingTextId: null,
+    pendingTextDraft: null,
+    textFontSize: 24,
+    textBold: false,
+    textAlign: 'left',
     setSnapShapes: (snapShapes) => set({ snapShapes }),
     setSignalSound: (signalSound) => set({ signalSound }),
+    setEditingTextId: (editingTextId) => set({ editingTextId }),
+    setPendingTextDraft: (pendingTextDraft) => set({ pendingTextDraft }),
+    setTextFontSize: (textFontSize) => set({ textFontSize }),
+    setTextBold: (textBold) => set({ textBold }),
+    setTextAlign: (textAlign) => set({ textAlign }),
     replaceLiveStrokePoints: (id, pts) => set((state) => {
       const stroke = state.liveStrokes[id];
       return stroke ? { liveStrokes: { ...state.liveStrokes, [id]: { ...stroke, pts, bounds: computeStrokeBounds(pts, stroke.width) } }, dirty: true } : {};

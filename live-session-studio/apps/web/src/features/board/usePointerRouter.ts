@@ -356,7 +356,8 @@ export function usePointerRouter(
       const targetNode = e.target as HTMLElement | null;
       const isLabelOrDouble =
         e.detail >= 2 || Boolean(targetNode?.closest('[data-testid^="bucket-label-"]')) ||
-        Boolean(targetNode?.closest('.board-shape') && !targetNode.closest('[data-resize-handle], [data-arrow-endpoint]'));
+        Boolean(targetNode?.closest('.board-shape') && !targetNode.closest('[data-resize-handle], [data-arrow-endpoint]')) ||
+        Boolean(targetNode?.closest('.board-text') && !targetNode.closest('[data-text-resize]'));
       if (el && el.setPointerCapture && !isLabelOrDouble) {
         try {
           el.setPointerCapture(e.pointerId);
@@ -441,9 +442,9 @@ export function usePointerRouter(
           }
           return;
         }
-        const resizeEl = targetEl?.closest('[data-resize-handle]') as HTMLElement | null;
+        const resizeEl = targetEl?.closest('[data-resize-handle], [data-text-resize]') as HTMLElement | null;
         if (resizeEl && state.role === 'trainer') {
-          const objId = resizeEl.getAttribute('data-resize-handle');
+          const objId = resizeEl.getAttribute('data-resize-handle') ?? resizeEl.getAttribute('data-text-resize');
           const obj = objId ? state.replica.getObject(objId) : undefined;
           if (obj) {
             const worldPt = screenToWorld(state.camera, pt.x, pt.y);
@@ -648,8 +649,15 @@ export function usePointerRouter(
         const worldPt = screenToWorld(state.camera, next.x, next.y);
         const dx = worldPt.x - resize.startWorldX;
         const dy = worldPt.y - resize.startWorldY;
-        let nextW = Math.max(60, resize.startW + dx);
-        let nextH = Math.max(48, resize.startH + dy);
+        let nextW = resize.kind === 'text'
+          ? Math.max(40 / state.camera.scale, resize.startW + dx)
+          : Math.max(60, resize.startW + dx);
+        const textDom = resize.kind === 'text'
+          ? containerRef.current?.querySelector<HTMLElement>(`[data-testid="text-obj-${resize.id}"]`)
+          : null;
+        let nextH = resize.kind === 'text'
+          ? Math.max(24, textDom?.offsetHeight ?? resize.startH)
+          : Math.max(48, resize.startH + dy);
 
         if (resize.kind === 'bucket') {
           const buckets = state.objects.filter((o): o is BucketObj => o.kind === 'bucket');

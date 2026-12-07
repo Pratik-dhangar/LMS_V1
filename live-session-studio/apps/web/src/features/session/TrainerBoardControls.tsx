@@ -6,11 +6,9 @@ import { computeStrokeBounds, type BBox } from '../board/camera';
 import type { BoardState, BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
 import { trainerStrings as copy } from './trainerStrings';
-import { toView } from '../board/camera';
 import { computeBucketLayout } from '../board/bucketLayout';
 import { shortcutForEvent, shortcutLabel } from '../board/shortcuts';
-import { fit, zoomAt } from '../board/camera';
-import { sendObjectAdd } from '../board/boardActions';
+import { fit, toView, zoomAt } from '../board/camera';
 
 export function publish(rt: SessionRuntime, topic: string, data: Record<string, unknown>) {
   const state = rt.boardStore.getState();
@@ -44,12 +42,7 @@ export function useTrainerKeys(rt: SessionRuntime) {
       else if (['fit', 'selection', 'reset', 'zoomIn', 'zoomOut'].includes(action)) {
         moveBoardView(rt, action === 'zoomIn' ? 1.25 : action === 'zoomOut' ? 1 / 1.25 : action as 'fit' | 'selection' | 'reset');
       } else if (action === 'text') {
-        const view = toView(board.camera, board.viewport.width, board.viewport.height);
-        const object = sendObjectAdd(rt.boardStore, {
-          kind: 'text', id: crypto.randomUUID(), text: 'Text', x: view.cx - 100, y: view.cy - 30,
-          w: 200, h: 60, fontSize: 24, z: board.objects.reduce((max, item) => Math.max(max, item.z), 0) + 1, rev: 1,
-        }, rt.send);
-        board.setTool('select'); board.setSelection([object.id]);
+        board.setTool('text');
       } else board.setTool(action as BoardTool);
     };
     window.addEventListener('keydown', handleKey);

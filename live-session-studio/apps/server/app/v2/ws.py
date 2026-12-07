@@ -346,11 +346,11 @@ async def live_session_ws(
                 patch = dict(payload_dict.get("patch", {}))
                 allowed_keys = LEARNER_ALLOWED_PATCH_KEYS if participant_role == "learner" else None
                 existing = room_state.objects.get(obj_id)
-                if existing and existing.get("kind") in {"shape", "arrow"}:
+                if existing and existing.get("kind") in {"shape", "arrow", "text"}:
                     try:
                         BoardObject.model_validate({**existing, **patch})
                     except ValidationError:
-                        await conn.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, "Invalid shape or arrow update", client_id))
+                        await conn.send_json(make_error(ErrorCode.ERR_INVALID_MESSAGE, "Invalid object update", client_id))
                         continue
 
                 _updated_obj, err_code, current_obj, obj_rev = room_state.update_object(

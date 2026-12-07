@@ -70,9 +70,11 @@ export const YoutubeObjSchema = BaseObjectSchema.extend({
 
 export const TextObjSchema = BaseObjectSchema.extend({
   kind: z.literal('text'),
-  text: z.string(),
+  text: z.string().max(5000),
   fontSize: z.number().min(1).optional(),
   color: z.string().optional(),
+  bold: z.boolean().optional(),
+  align: z.enum(['left', 'center', 'right']).optional(),
 });
 
 export const BucketObjSchema = BaseObjectSchema.extend({

@@ -106,6 +106,8 @@ export interface TextObj {
   text: string;
   fontSize?: number;
   color?: string;
+  bold?: boolean;
+  align?: 'left' | 'center' | 'right';
 }
 
 export interface BucketObj {

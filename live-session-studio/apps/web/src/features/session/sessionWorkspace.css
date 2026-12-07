@@ -13,7 +13,7 @@
 .session-bar .session-end { background: var(--studio-danger); color: white; border-color: var(--studio-danger); }
 .session-stage { --dock-offset: 86px; --stage-gutter: 18px; position: relative; flex: 1; min-height: 0; min-width: 0; container-type: inline-size; }
 .session-stage .session-canvas { position: absolute; inset: 8px; border-radius: 12px; border: 1px solid var(--studio-line); background: radial-gradient(var(--studio-line) 1px, transparent 1px) 0 0 / 22px 22px var(--studio-subtle); }
-.session-dock-wrap { position: absolute; inset: auto 0 max(var(--stage-gutter), env(safe-area-inset-bottom)) 0; display: flex; justify-content: center; pointer-events: none; z-index: 12; }
+.session-dock-wrap { position: absolute; inset: auto 0 max(var(--stage-gutter), env(safe-area-inset-bottom)) 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 12; }
 .session-dock, .session-launcher, .session-zoom { display: flex; align-items: center; border: 1px solid var(--studio-line); background: var(--studio-surface); box-shadow: var(--studio-shadow); }
 .session-dock { gap: 6px; padding: 6px; border-radius: 18px; max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; pointer-events: auto; }
 .dock-separator { width: 1px; height: 28px; background: var(--studio-line); margin: 0 2px; }
@@ -170,3 +170,4 @@ textarea.session-input { min-height: 90px; resize: vertical; }
 }
 .session-signal-inbox { display: flex; align-items: center; gap: .5rem; }
 .session-signal-chip { display: flex; align-items: center; gap: .5rem; padding-left: .5rem; border-radius: var(--studio-radius, 12px); background: var(--studio-surface); }
+.session-text-toolbar { display: flex; align-items: center; gap: .25rem; padding: .25rem .5rem; margin-bottom: .5rem; border-radius: var(--studio-radius, 12px); background: var(--studio-surface); border: 1px solid var(--studio-line); box-shadow: var(--studio-shadow); pointer-events: auto; }

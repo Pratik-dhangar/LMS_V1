@@ -119,3 +119,44 @@ def test_native_shapes_and_highlighter_survive_delete_restore_and_eviction():
         assert {obj["id"] for obj in snapshot["objects"]} == {"rect", "ellipse", "triangle", "arrow"}
         assert all(obj["stroke"] == "#abcdef" for obj in snapshot["objects"])
         assert {stroke["tool"] for stroke in snapshot["strokes"]} == {"pen", "highlighter"}
+
+
+def test_text_obj_bold_align_and_max_length():
+    client = TestClient(app)
+    room_id, token, code = _create_room(client)
+    learner_token = _join_and_admit(client, room_id, token, code)
+    text_obj = {
+        "id": "txt-1",
+        "kind": "text",
+        "x": 10,
+        "y": 20,
+        "w": 200,
+        "h": 40,
+        "z": 1,
+        "rev": 1,
+        "text": "नमस्कार",
+        "fontSize": 36,
+        "bold": True,
+        "align": "center",
+    }
+    with client.websocket_connect(_ws_url(client, room_id, token)) as host:
+        _drain_until_type(host, "snapshot")
+        with client.websocket_connect(_ws_url(client, room_id, learner_token)) as learner:
+            _drain_until_type(learner, "snapshot")
+            host.send_json({"v": 1, "type": "object_add", "ts": 0, "payload": {"obj": text_obj}})
+            added = _drain_until_type(learner, "object_add")["payload"]["obj"]
+            assert added["bold"] is True
+            assert added["align"] == "center"
+            _drain_until_type(host, "ack")
+
+            host.send_json({"v": 1, "type": "object_update", "ts": 0, "payload": {
+                "id": "txt-1", "rev": 1, "patch": {"text": "x" * 5001},
+            }})
+            assert _drain_until_type(host, "error")["payload"]["code"] == "ERR_INVALID_MESSAGE"
+
+            host.send_json({"v": 1, "type": "object_update", "ts": 0, "payload": {
+                "id": "txt-1", "rev": 1, "patch": {"align": "right", "bold": False},
+            }})
+            upd = _drain_until_type(learner, "object_update")["payload"]["patch"]
+            assert upd == {"align": "right", "bold": False}
+            _drain_until_type(host, "ack")

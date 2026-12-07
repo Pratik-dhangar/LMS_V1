@@ -6,8 +6,8 @@ import { assetCopy } from '../session/assets/assetStrings';
 import './boardObjects.css';
 import type { StoreApi } from 'zustand/vanilla';
 import type { BoardObject, BucketObj, ImageObj, TextObj } from '@live-session-studio/protocol';
-import { sendObjectDelete, sendObjectUpdate } from './boardActions';
-import type { BoardState } from './boardStore';
+import { sendObjectAdd, sendObjectDelete, sendObjectUpdate } from './boardActions';
+import type { BoardState, BoardTool } from './boardStore';
 import { computeBucketLayout, type BucketItemPlacement } from './bucketLayout';
 import type { SendRelayFn } from './viewSync';
 
@@ -101,63 +101,299 @@ const BucketCard: React.FC<BucketCardProps> = ({
   );
 };
 
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+let devanagariFontLoaded = false;
+function ensureDevanagariFont(text: string): void {
+  if (devanagariFontLoaded || !DEVANAGARI_RE.test(text)) return;
+  devanagariFontLoaded = true;
+  void import('@fontsource/noto-sans-devanagari/400.css');
+  void import('@fontsource/noto-sans-devanagari/700.css');
+}
+
+const TEXT_FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif';
+
 interface TextCardProps {
   txt: TextObj;
   selected: boolean;
   isTrainer: boolean;
-  onSaveText: (id: string, text: string) => void;
+  editing: boolean;
+  isNewDraft: boolean;
+  store: StoreApi<BoardState>;
+  send?: SendRelayFn;
 }
 
-const TextCard: React.FC<TextCardProps> = ({ txt, selected, isTrainer, onSaveText }) => {
-  const [editing, setEditing] = React.useState(false);
+const TextCard: React.FC<TextCardProps> = ({
+  txt,
+  selected,
+  isTrainer,
+  editing,
+  isNewDraft,
+  store,
+  send,
+}) => {
   const [draft, setDraft] = React.useState(txt.text);
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const composingRef = React.useRef(false);
+  const addedRef = React.useRef(!isNewDraft);
+  const isAutoWidthRef = React.useRef(txt.w === 0);
+  const initialRef = React.useRef({ text: txt.text, w: txt.w, h: txt.h });
+  const throttleTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestDraftRef = React.useRef(draft);
+  latestDraftRef.current = draft;
 
   React.useEffect(() => {
-    setDraft(txt.text);
+    ensureDevanagariFont(txt.text);
   }, [txt.text]);
 
-  const commitText = () => {
-    setEditing(false);
-    if (draft !== txt.text) {
-      onSaveText(txt.id, draft);
+  React.useEffect(() => {
+    if (!editing) {
+      setDraft(txt.text);
     }
-  };
+  }, [txt.text, editing]);
+
+  React.useLayoutEffect(() => {
+    if (editing && isTrainer) {
+      addedRef.current = !isNewDraft;
+      isAutoWidthRef.current = txt.w === 0;
+      initialRef.current = { text: txt.text, w: txt.w, h: txt.h };
+      setDraft(txt.text);
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    }
+  }, [editing, isTrainer, isNewDraft, txt.id]);
+
+  React.useEffect(() => () => {
+    if (throttleTimerRef.current !== null) {
+      clearTimeout(throttleTimerRef.current);
+      throttleTimerRef.current = null;
+    }
+  }, []);
+
+  const measureSize = React.useCallback((): { w: number; h: number } => {
+    const el = containerRef.current;
+    if (!el) return { w: Math.max(40, txt.w), h: Math.max(24, txt.h) };
+    const w = isAutoWidthRef.current ? Math.max(24, el.offsetWidth) : Math.max(40, txt.w);
+    const h = Math.max(24, el.offsetHeight);
+    return { w, h };
+  }, [txt.w, txt.h]);
+
+  const flushSync = React.useCallback(
+    (nextText: string) => {
+      if (!send || !isTrainer) return;
+      if (composingRef.current) return;
+      const { w, h } = measureSize();
+      if (!addedRef.current) {
+        if (nextText.trim().length === 0) return;
+        const created = sendObjectAdd(store, { ...txt, text: nextText, w, h }, send);
+        addedRef.current = true;
+        store.getState().setPendingTextDraft(null);
+        store.getState().setSelection([created.id]);
+      } else {
+        sendObjectUpdate(store, txt.id, { text: nextText, w, h }, send);
+      }
+    },
+    [send, isTrainer, measureSize, store, txt],
+  );
+
+  const scheduleSync = React.useCallback(
+    () => {
+      if (throttleTimerRef.current !== null) return;
+      throttleTimerRef.current = setTimeout(() => {
+        throttleTimerRef.current = null;
+        flushSync(latestDraftRef.current);
+      }, 300);
+    },
+    [flushSync],
+  );
+
+  const commitText = React.useCallback(() => {
+    if (throttleTimerRef.current !== null) {
+      clearTimeout(throttleTimerRef.current);
+      throttleTimerRef.current = null;
+    }
+    const finalText = latestDraftRef.current;
+    const { w, h } = measureSize();
+    store.getState().setEditingTextId(null);
+    store.getState().setPendingTextDraft(null);
+    if (!send || !isTrainer) return;
+
+    if (isNewDraft) {
+      if (finalText.trim().length === 0) {
+        if (addedRef.current) {
+          sendObjectDelete(store, txt.id, send);
+        }
+        return;
+      }
+      if (!addedRef.current) {
+        sendObjectAdd(store, { ...txt, text: finalText, w, h }, send);
+        addedRef.current = true;
+      } else {
+        sendObjectUpdate(store, txt.id, { text: finalText, w, h }, send);
+      }
+      const saved = store.getState().replica.getObject(txt.id);
+      if (saved) {
+        store.getState().history.push({ kind: 'object_add', obj: saved });
+        store.getState().syncHistoryCounts();
+      }
+      store.getState().setSelection([txt.id]);
+      return;
+    }
+
+    if (finalText.trim().length === 0) {
+      sendObjectDelete(store, txt.id, send);
+      return;
+    }
+
+    const init = initialRef.current;
+    if (
+      finalText !== init.text ||
+      Math.abs(w - init.w) > 0.5 ||
+      Math.abs(h - init.h) > 0.5
+    ) {
+      const updated = sendObjectUpdate(store, txt.id, { text: finalText, w, h }, send);
+      if (updated) {
+        store.getState().history.push({
+          kind: 'object_update',
+          id: txt.id,
+          expectedRev: updated.rev + 1,
+          beforePatch: { text: init.text, w: init.w, h: init.h },
+          afterPatch: { text: finalText, w, h },
+        });
+        store.getState().syncHistoryCounts();
+      }
+    }
+  }, [isNewDraft, isTrainer, measureSize, send, store, txt]);
+
+  const fontSize = txt.fontSize ?? 24;
+  const fontWeight = txt.bold ? 700 : 400;
+  const textAlign = txt.align ?? 'left';
+  const isFixedWidth = !isAutoWidthRef.current && txt.w > 0;
 
   return (
     <div
+      ref={containerRef}
       data-object-id={txt.id}
-      data-testid={`object-${txt.id}`}
+      data-testid={`text-obj-${txt.id}`}
       onDoubleClick={(e) => {
         if (!isTrainer) return;
         e.stopPropagation();
-        setEditing(true);
+        store.getState().setEditingTextId(txt.id);
+        store.getState().setSelection([txt.id]);
       }}
       style={{
         position: 'absolute',
         left: `${txt.x}px`,
         top: `${txt.y}px`,
-        width: `${txt.w}px`,
-        height: `${txt.h}px`,
+        width: isFixedWidth ? `${txt.w}px` : undefined,
+        minWidth: editing && !isFixedWidth ? `${Math.max(120, fontSize * 4)}px` : undefined,
+        maxWidth: !isFixedWidth ? '800px' : undefined,
+        minHeight: `${Math.round(fontSize * 1.35 + 8)}px`,
         zIndex: txt.z,
         color: txt.color ?? 'var(--studio-ink)',
-        fontSize: `${txt.fontSize ?? 18}px`,
+        fontSize: `${fontSize}px`,
+        fontWeight,
+        textAlign,
+        lineHeight: 1.35,
+        fontFamily: TEXT_FONT_FAMILY,
+        display: editing ? (isFixedWidth ? 'grid' : 'inline-grid') : 'block',
+        padding: '4px 6px',
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
       }}
-      className={`board-text whitespace-pre-wrap leading-snug select-none ${
-        selected ? 'board-selected' : ''
-      }`}
+      className={`board-text select-none ${selected ? 'board-selected' : ''}`}
     >
       {editing && isTrainer ? (
-        <textarea
-          data-testid={`text-edit-${txt.id}`}
-          autoFocus
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitText}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="w-full h-full bg-slate-950/90 text-white text-sm p-1 rounded outline-none resize-none"
-        />
+        <>
+          <div
+            aria-hidden="true"
+            style={{
+              gridArea: '1 / 1',
+              visibility: 'hidden',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              font: 'inherit',
+              lineHeight: 'inherit',
+              textAlign: 'inherit',
+            }}
+          >
+            {(draft || 'Type here') + (draft.endsWith('\n') ? '\n' : '')}
+          </div>
+          <textarea
+            ref={textareaRef}
+            data-testid={`text-editor-${txt.id}`}
+            placeholder="Type here"
+            value={draft}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              composingRef.current = false;
+              const next = e.currentTarget.value;
+              setDraft(next);
+              ensureDevanagariFont(next);
+              scheduleSync();
+            }}
+            onChange={(e) => {
+              const next = e.target.value;
+              setDraft(next);
+              ensureDevanagariFont(next);
+              scheduleSync();
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Escape' && !composingRef.current) {
+                e.preventDefault();
+                commitText();
+              }
+            }}
+            onBlur={commitText}
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{
+              gridArea: '1 / 1',
+              width: '100%',
+              height: '100%',
+              resize: 'none',
+              overflow: 'hidden',
+              background: 'transparent',
+              border: 'none',
+              outline: '1.5px solid var(--studio-accent)',
+              borderRadius: '4px',
+              padding: 0,
+              margin: 0,
+              font: 'inherit',
+              lineHeight: 'inherit',
+              textAlign: 'inherit',
+              color: 'inherit',
+            }}
+          />
+        </>
       ) : (
         txt.text
+      )}
+      {selected && isTrainer && !editing && (
+        <div
+          data-text-resize={txt.id}
+          data-testid={`text-resize-right-${txt.id}`}
+          title="Resize text width"
+          style={{
+            position: 'absolute',
+            top: '50%',
+            right: '-5px',
+            transform: 'translateY(-50%)',
+            width: '10px',
+            height: '20px',
+            borderRadius: '3px',
+            background: 'white',
+            border: '1.5px solid #0f172a',
+            cursor: 'ew-resize',
+            pointerEvents: 'auto',
+          }}
+        />
       )}
     </div>
   );
@@ -171,16 +407,25 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
   const [objects, setObjects] = React.useState<BoardObject[]>(() => store.getState().objects);
   const [selectedIds, setSelectedIds] = React.useState<string[]>(() => store.getState().selectedIds);
   const [role, setRole] = React.useState(() => store.getState().role);
+  const [tool, setTool] = React.useState<BoardTool>(() => store.getState().tool);
+  const [editingTextId, setEditingTextId] = React.useState<string | null>(() => store.getState().editingTextId);
+  const [pendingTextDraft, setPendingTextDraft] = React.useState<TextObj | null>(() => store.getState().pendingTextDraft);
 
   React.useEffect(() => {
     const s = store.getState();
     setObjects(s.objects);
     setSelectedIds(s.selectedIds);
     setRole(s.role);
+    setTool(s.tool);
+    setEditingTextId(s.editingTextId);
+    setPendingTextDraft(s.pendingTextDraft);
     return store.subscribe((state, prev) => {
       if (state.objects !== prev.objects) setObjects(state.objects);
       if (state.selectedIds !== prev.selectedIds) setSelectedIds(state.selectedIds);
       if (state.role !== prev.role) setRole(state.role);
+      if (state.tool !== prev.tool) setTool(state.tool);
+      if (state.editingTextId !== prev.editingTextId) setEditingTextId(state.editingTextId);
+      if (state.pendingTextDraft !== prev.pendingTextDraft) setPendingTextDraft(state.pendingTextDraft);
     });
   }, [store]);
 
@@ -220,22 +465,6 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
     sendObjectDelete(store, bucket.id, send);
   };
 
-  const handleSaveText = (id: string, nextText: string) => {
-    if (!send || !isTrainer) return;
-    const prev = store.getState().replica.getObject(id) as TextObj | undefined;
-    if (!prev) return;
-    const baseRev = prev.rev;
-    sendObjectUpdate(store, id, { text: nextText }, send);
-    store.getState().history.push({
-      kind: 'object_update',
-      id,
-      expectedRev: baseRev + 1,
-      beforePatch: { text: prev.text },
-      afterPatch: { text: nextText },
-    });
-    store.getState().syncHistoryCounts();
-  };
-
   const { tx, ty, scale } = store.getState().camera;
 
   return (
@@ -252,7 +481,7 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
         pointerEvents: 'none',
       }}
     >
-      <div style={{ pointerEvents: 'auto' }}>
+      <div style={{ pointerEvents: tool === 'select' || editingTextId !== null ? 'auto' : 'none' }}>
         {objects.map((obj) => {
           const isSelected = selectedIds.includes(obj.id);
           const derived = placementById.get(obj.id);
@@ -328,7 +557,10 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
                 txt={{ ...obj, x: effX, y: effY, w: effW, h: effH }}
                 selected={isSelected}
                 isTrainer={isTrainer}
-                onSaveText={handleSaveText}
+                editing={editingTextId === obj.id}
+                isNewDraft={false}
+                store={store}
+                send={send}
               />
             );
           }
@@ -357,6 +589,18 @@ export const ObjectLayer: React.FC<ObjectLayerProps> = ({
             </div>
           );
         })}
+        {pendingTextDraft && !objects.some((o) => o.id === pendingTextDraft.id) && (
+          <TextCard
+            key={pendingTextDraft.id}
+            txt={pendingTextDraft}
+            selected={selectedIds.includes(pendingTextDraft.id)}
+            isTrainer={isTrainer}
+            editing={editingTextId === pendingTextDraft.id}
+            isNewDraft
+            store={store}
+            send={send}
+          />
+        )}
       </div>
 
     </div>
