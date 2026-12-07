@@ -56,6 +56,7 @@ export interface BoardState {
   penWidthPx: number;
   eraserSizePx: number;
   showPeerCursor: boolean;
+  sharePointer: boolean;
   highlighterColor: string;
   shapeFill: string | null;
   snapShapes: boolean;
@@ -66,6 +67,7 @@ export interface BoardState {
   setHighlighterColor: (color: string) => void;
   setShapeFill: (color: string | null) => void;
   setShowPeerCursor: (show: boolean) => void;
+  setSharePointer: (share: boolean) => void;
   viewport: ViewportSize;
   dirty: boolean;
   toastMessage: string | null;
@@ -226,7 +228,14 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     penColor: role === 'trainer' ? '#f43f5e' : '#38bdf8',
     penWidthPx: 4,
     eraserSizePx: 44,
-    showPeerCursor: true,
+    showPeerCursor:
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem(`lss_show_peer_cursor_${role}`) !== 'false'
+        : true,
+    sharePointer:
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem(`lss_share_pointer_${role}`) !== 'false'
+        : true,
     viewAspect: null,
     setViewAspect: (viewAspect) => set({ viewAspect }),
     highlighterColor: '#facc15',
@@ -241,7 +250,18 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     }),
     setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
     setShapeFill: (shapeFill) => set({ shapeFill }),
-    setShowPeerCursor: (showPeerCursor) => set({ showPeerCursor }),
+    setShowPeerCursor: (showPeerCursor) => {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(`lss_show_peer_cursor_${get().role}`, String(showPeerCursor));
+      }
+      set({ showPeerCursor });
+    },
+    setSharePointer: (sharePointer) => {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(`lss_share_pointer_${get().role}`, String(sharePointer));
+      }
+      set({ sharePointer });
+    },
     viewport: initialViewport,
     dirty: true,
     toastMessage: null,

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { ArrowUpRight, Circle, Highlighter, Keyboard, Pointer, Shapes, Square, Triangle, Minus, Type } from 'lucide-react';
+import { ArrowUpRight, Circle, Highlighter, Keyboard, MousePointer2, Pointer, Shapes, Square, Triangle, Minus, Type } from 'lucide-react';
 import { Button, Dialog, IconButton, Popover, Toggle } from '../../ui/primitives';
 import type { BoardTool } from '../board/boardStore';
 import type { SessionRuntime } from './RoomPages';
@@ -11,7 +11,6 @@ const icons = { laser: Pointer, highlighter: Highlighter, rectangle: Square, ell
 export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: boolean }) {
   const tool = useStore(rt.boardStore, (state) => state.tool);
   const drawAllowed = useStore(rt.boardStore, (state) => state.toolAccess.draw);
-  const showCursor = useStore(rt.boardStore, (state) => state.showPeerCursor);
   return <>
     {trainer ? <Popover label="Shapes" side="top" trigger={<IconButton label="Shapes"><Shapes aria-hidden /></IconButton>}>
       <div className="teaching-tool-grid">
@@ -22,8 +21,6 @@ export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: bo
         })}
       </div>
       <p>Hold Shift for equal sides and arrows snapped to 45°.</p>
-      <label className="session-pop-row">Show learner's cursor<Toggle label="Show learner's cursor" checked={showCursor}
-        onCheckedChange={(show) => rt.boardStore.getState().setShowPeerCursor(show)} /></label>
     </Popover> : <>
       <IconButton label="Laser pointer" title={shortcutLabel('laser')} disabled={!drawAllowed} aria-pressed={tool === 'laser'}
         onClick={() => rt.boardStore.getState().setTool(tool === 'laser' ? 'select' : 'laser')}><Pointer aria-hidden /></IconButton>
@@ -31,6 +28,44 @@ export function TeachingTools({ rt, trainer }: { rt: SessionRuntime; trainer: bo
     </>}
 
   </>;
+}
+
+export function PointersControl({ rt }: { rt: SessionRuntime }) {
+  const showCursor = useStore(rt.boardStore, (state) => state.showPeerCursor);
+  const sharePointer = useStore(rt.boardStore, (state) => state.sharePointer);
+  return (
+    <Popover
+      label="Pointers"
+      side="bottom"
+      trigger={
+        <IconButton
+          label="Pointers"
+          data-pointer-off={!sharePointer ? 'true' : undefined}
+          className={!sharePointer ? 'pointer-sharing-off' : undefined}
+        >
+          <MousePointer2 aria-hidden />
+          {!sharePointer && <span className="pointer-off-dot" aria-hidden />}
+        </IconButton>
+      }
+    >
+      <label className="session-pop-row">
+        Share my pointer with the learner
+        <Toggle
+          label="Share my pointer with the learner"
+          checked={sharePointer}
+          onCheckedChange={(share) => rt.boardStore.getState().setSharePointer(share)}
+        />
+      </label>
+      <label className="session-pop-row">
+        Show learner&apos;s pointer
+        <Toggle
+          label="Show learner's pointer"
+          checked={showCursor}
+          onCheckedChange={(show) => rt.boardStore.getState().setShowPeerCursor(show)}
+        />
+      </label>
+    </Popover>
+  );
 }
 
 export function ShortcutHelp({ trainer }: { trainer: boolean }) {

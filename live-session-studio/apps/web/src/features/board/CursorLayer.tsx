@@ -47,6 +47,9 @@ export function useCursorLayer(store: StoreApi<BoardState>, board: RefObject<HTM
         const next = { x: data.x, y: data.y, time: performance.now(), laser: data.state === 'laser', name: String(data.displayName ?? 'Participant') };
         remote.current = [...(next.laser ? remote.current.slice(-29) : []), next];
       }
+      if (state.sharePointer !== previous.sharePointer && !state.sharePointer) {
+        hide();
+      }
       if (state.tool !== previous.tool || (state.toolAccess.draw !== previous.toolAccess.draw && !state.toolAccess.draw && state.role === 'learner')) {
         hide(); local.current = [];
       }
@@ -100,6 +103,7 @@ export function useCursorLayer(store: StoreApi<BoardState>, board: RefObject<HTM
   const announce = (event: PointerEvent<HTMLDivElement>) => {
     const state = store.getState();
     const laser = state.tool === 'laser' && (state.role === 'trainer' || state.toolAccess.draw);
+    if (!laser && state.role === 'trainer' && !state.sharePointer) return;
     if (!laser && (event.pointerType === 'touch' || event.buttons !== 0)) return;
     if (performance.now() - lastSent.current < 50 || !board.current) return;
     const box = board.current.getBoundingClientRect();
