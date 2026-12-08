@@ -2,6 +2,10 @@
 
 A self-contained, standalone virtual classroom and live conference platform extracted from the LMS application. Built with **React 19 / Vite**, **FastAPI**, and **PostgreSQL**.
 
+For cloud hosting, follow [the end-to-end Render deployment guide](docs/deploy-render.md).
+The included `render.yaml` deploys one Docker web service and a free PostgreSQL database;
+`deploy/turn/` prepares a separate coturn relay VM for cross-network calls.
+
 - **Frontend URL**: `http://localhost:5174`
 - **Backend URL**: `http://localhost:8002` (API: `http://localhost:8002/api`)
 - **WebSocket URL**: `ws://localhost:8002`

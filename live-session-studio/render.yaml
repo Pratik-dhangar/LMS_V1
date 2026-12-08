@@ -1,0 +1,56 @@
+# Blueprint path in the existing LMS_V1 repository: live-session-studio/render.yaml
+services:
+  - type: web
+    name: live-session-studio
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: live-session-studio
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /readyz
+    autoDeployTrigger: "off"
+    maxShutdownDelaySeconds: 90
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: live-session-studio-db
+          property: connectionString
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FILE_SIGNING_SECRET
+        generateValue: true
+      - key: ENABLE_DEV_AUTH
+        value: "false"
+      - key: ENABLE_LEGACY_WS
+        value: "false"
+      - key: BACKEND_CORS_ORIGINS
+        value: '[]'
+      - key: ICE_SERVERS_JSON
+        value: '[{"urls":["stun:stun.l.google.com:19302"]}]'
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_SECRET
+        sync: false
+      - key: TURN_TTL_SECONDS
+        value: "43200"
+      - key: ASSET_STORAGE
+        value: local
+      - key: ASSET_DIR
+        value: /tmp/studio-assets
+      - key: UPLOADS_DIR
+        value: /tmp/uploads
+      - key: RECORDINGS_DIR
+        value: /tmp/uploads/recordings
+      - key: FFMPEG_PATH
+        value: ffmpeg
+
+databases:
+  - name: live-session-studio-db
+    plan: free
+    region: singapore
+    databaseName: live_session_studio
+    user: studio
+    ipAllowList: []

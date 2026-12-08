@@ -75,15 +75,11 @@ app = FastAPI(
 # CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origins=settings.BACKEND_CORS_ORIGINS,
+    allow_origin_regex=(
+        r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
+        if settings.APP_ENV != "production" else None
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -136,3 +132,11 @@ async def readyz(response: Response):
         logger.error("Readiness check failed: %s", exc)
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "not_ready", "database": "error"}
+
+
+# Docker serves the built Vite application on the API's origin.
+# Local development continues to use the separate Vite server.
+if os.environ.get("WEB_DIST_DIR"):
+    from app.web import mount_frontend
+
+    mount_frontend(app, Path(os.environ["WEB_DIST_DIR"]))

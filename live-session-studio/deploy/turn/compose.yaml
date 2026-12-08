@@ -1,0 +1,17 @@
+# Run on a dedicated Linux VM, NOT a Render web service.
+services:
+  coturn:
+    image: coturn/coturn:4.19.2-r0
+    restart: unless-stopped
+    network_mode: host
+    # Read Let's Encrypt private key and bind TLS 443 on this dedicated VM.
+    user: "0:0"
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
