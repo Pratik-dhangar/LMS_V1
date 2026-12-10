@@ -32,6 +32,33 @@ const view = (page: Page) => page.evaluate(() => {
 
 test.beforeEach(() => test.skip(process.env.TRANSPORT !== 'server', 'Requires the session server'));
 
+test('shows each participant’s pen stroke on the other canvas before pointer up', async ({ browser }) => {
+  const { t, l, close } = await pair(browser);
+  try {
+    for (const [drawer, viewer, author] of [[t, l, 'trainer'], [l, t, 'learner']] as const) {
+      await drawer.getByTestId('tool-pen').click();
+      await drawer.mouse.move(530, 330);
+      await drawer.mouse.down();
+      await drawer.mouse.move(610, 380, { steps: 8 });
+      const preview = await viewer.waitForFunction((role) => {
+        const { liveStrokes, strokes } = window.__SESSION_RUNTIME__!.boardStore.getState();
+        const live = Object.values(liveStrokes).find((line) => line.author === role && line.pts.length >= 4);
+        return live && !strokes.some((line) => line.id === live.id) ? live.id : false;
+      }, author, { timeout: 2_000 });
+      const id = await preview.jsonValue();
+      await drawer.mouse.move(680, 405, { steps: 6 });
+      await viewer.waitForFunction((strokeId) => {
+        const live = window.__SESSION_RUNTIME__!.boardStore.getState().liveStrokes[String(strokeId)];
+        return (live?.pts.length ?? 0) > 18;
+      }, id, { timeout: 2_000 });
+      await drawer.mouse.up();
+      await expect.poll(() => strokes(viewer).then((lines) => lines.some((line) => line.id === id))).toBe(true);
+    }
+  } finally {
+    await close();
+  }
+});
+
 test('native shapes edit, resize, style, move, endpoint, delete and undo identically on both boards', async ({ browser }) => {
   const { t, l, close } = await pair(browser);
   try {
@@ -159,12 +186,16 @@ test('signals arrive within one second, remain pending until ACK, respect cooldo
     await expect(l.getByTestId('signal-pending-help')).toHaveCount(0);
     await expect(l.getByRole('button', { name: 'I need help', exact: true })).toBeEnabled({ timeout: 4000 });
     await l.getByRole('button', { name: 'Happy', exact: true }).click();
-    await expect(t.getByRole('status').filter({ hasText: 'Learner · Happy' })).toBeVisible({ timeout: 1000 });
+    const mood = t.locator('.session-signal-chip').getByRole('img', { name: 'Happy' });
+    await expect(mood).toBeVisible({ timeout: 1000 });
+    await expect.poll(() => mood.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(t.locator('.session-signal-chip')).not.toContainText('Happy');
     await t.getByRole('button', { name: 'Got it', exact: true }).click();
     await expect(l.getByTestId('signal-pending-mood')).toHaveCount(0);
     await t.getByRole('button', { name: 'Signal history', exact: true }).click();
     await expect(t.getByRole('list', { name: 'Signal history' }).getByRole('listitem')).toHaveCount(2);
     await expect(t.getByRole('list', { name: 'Signal history' })).toContainText('Acknowledged');
+    await expect(t.getByRole('list', { name: 'Signal history' }).getByRole('img', { name: 'Happy' })).toBeVisible();
   } finally { await close(); }
 });
 

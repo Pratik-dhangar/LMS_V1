@@ -211,7 +211,7 @@ describe('WsTransport', () => {
     expect(ws.sent.length).toBe(1);
     expect(JSON.parse(ws.sent[0]!).payload.topic).toBe('pong');
 
-    // stroke_points batched every 50 ms
+    // Consecutive point samples are batched together.
     transport.send({ v: 1, type: 'stroke_points', ts: 10, payload: { id: 's1', pts: [0, 0] } });
     transport.send({ v: 1, type: 'stroke_points', ts: 11, payload: { id: 's1', pts: [10, 10] } });
     expect(ws.sent.length).toBe(1);
@@ -225,6 +225,13 @@ describe('WsTransport', () => {
     expect(ws.sent.length).toBe(2);
     transport.send({ v: 1, type: 'object_delete', id: 'del1', ts: 13, payload: { id: 'o1' } });
     expect(ws.sent.length).toBe(3);
+
+    ws.bufferedAmount = 0;
+    transport.send({ v: 1, type: 'stroke_points', ts: 14, payload: { id: 's2', pts: [20, 20] } });
+    transport.send({ v: 1, type: 'stroke_commit', ts: 15, payload: { id: 's2', pts: [0, 0, 20, 20], color: 'ink', width: 2 } });
+    expect(ws.sent.slice(3).map((msg) => JSON.parse(msg).type)).toEqual(['stroke_points', 'stroke_commit']);
+    await vi.advanceTimersByTimeAsync(STROKE_POINTS_BATCH_MS + 5);
+    expect(ws.sent.length).toBe(5);
 
     transport.close();
   });

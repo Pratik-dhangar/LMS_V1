@@ -37,10 +37,11 @@ export function Toggle({ label, className = '', ...props }: ComponentPropsWithou
   );
 }
 
-export function Popover({ trigger, children, label, side = 'bottom', ...props }: {
+export function Popover({ trigger, children, label, contentClassName = '', side = 'bottom', ...props }: {
   trigger: ReactElement;
   children: ReactNode;
   label: string;
+  contentClassName?: string;
   side?: ComponentPropsWithoutRef<typeof RadixPopover.Content>['side'];
 } & ComponentPropsWithoutRef<typeof RadixPopover.Root>) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -49,13 +50,15 @@ export function Popover({ trigger, children, label, side = 'bottom', ...props }:
     <RadixPopover.Root {...props}>
       <RadixPopover.Trigger ref={triggerRef} asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
-        <RadixPopover.Content aria-label={label} className="ui-popover" side={side} sideOffset={10} collisionPadding={10}
+        <RadixPopover.Content aria-label={label} className={`ui-popover ${contentClassName}`} side={side} sideOffset={10} collisionPadding={10}
           onEscapeKeyDown={() => { closedWithEscape.current = true; }}
           onCloseAutoFocus={(event) => {
             if (!closedWithEscape.current) return;
             closedWithEscape.current = false;
             event.preventDefault();
-            triggerRef.current?.focus();
+            const trigger = triggerRef.current;
+            const doc = trigger?.ownerDocument;
+            if (doc && (doc.activeElement === doc.body || !doc.activeElement?.isConnected)) trigger.focus();
           }}>
           {children}
         </RadixPopover.Content>

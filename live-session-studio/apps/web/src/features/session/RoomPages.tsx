@@ -135,12 +135,6 @@ export const SessionPage: React.FC<{ roomId: string }> = ({ roomId }) => {
           setAdmitted(true);
         }
       }
-      if (msg.type === 'stroke_begin') {
-        rt.boardStore
-          .getState()
-          .beginLiveStroke(msg.payload.id, msg.payload.color, msg.payload.width, msg.from ?? 'trainer', [], msg.payload.tool);
-        return;
-      }
       if (msg.type === 'stroke_points') {
         rt.boardStore.getState().appendLiveStrokePoints(msg.payload.id, msg.payload.pts);
         return;

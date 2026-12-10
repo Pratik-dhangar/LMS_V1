@@ -134,21 +134,25 @@ export function LearnerWorkspace({ rt, connectionStatus, media, onLeave }: {
         <div className="learner-interactive" inert={blocked}>
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
           className="session-canvas" showWorldGrid={false} />
-        <SnapCard cardRef={videoCard} className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
-          {minimized && (
-            <IconButton label={copy.restoreVideo} onClick={() => setMinimized(false)}><Icon.LearnerAccess aria-hidden /></IconButton>
-          )}
-          <div className="learner-video-content" hidden={minimized}>
-            <VideoTile name={copy.trainer} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="trainer-video-tile" />
-            <div className="learner-video-actions">
-              {!blocked && <ExpandPeerVideo name={copy.trainer} roleLabel={copy.trainer} peer={media.peer} />}
-              <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Icon.ZoomOut aria-hidden /></IconButton>
+        <div className="session-corner">
+          <SnapCard cardRef={videoCard} className={`learner-video ${minimized ? 'minimized' : ''}`} testId="trainer-video-card">
+            {minimized && (
+              <IconButton label={copy.restoreVideo} onClick={() => setMinimized(false)}>
+                <Icon.LearnerAccess aria-hidden />
+              </IconButton>
+            )}
+            <div className="learner-video-content" hidden={minimized}>
+              <VideoTile name={copy.trainer} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="trainer-video-tile" />
+              <div className="learner-video-actions">
+                {!blocked && <ExpandPeerVideo name={copy.trainer} roleLabel={copy.trainer} peer={media.peer} />}
+                <IconButton label={copy.minimizeVideo} onClick={() => setMinimized(true)}><Icon.ZoomOut aria-hidden /></IconButton>
+              </div>
             </div>
-          </div>
-        </SnapCard>
+          </SnapCard>
+          <ToolRail boardStore={rt.boardStore} settingsStore={settingsStore} />
+        </div>
         {access.view && movedAway && <Button className="learner-return" data-testid="back-to-trainer-btn"
           onClick={() => rt.viewSync.backToTrainerView()}>{sessionStrings.backToTrainer}</Button>}
-        <ToolRail boardStore={rt.boardStore} settingsStore={settingsStore} />
         <OptionsBar
           boardStore={rt.boardStore}
           settingsStore={settingsStore}

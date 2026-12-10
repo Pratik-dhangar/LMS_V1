@@ -50,6 +50,7 @@ export interface BoardState {
   liveStrokes: Record<string, LiveStroke>;
   objects: BoardObject[];
   selectedIds: string[];
+  toolOptionsOpen: boolean;
   eraserPath: number[];
   role: Role;
   toolAccess: ToolAccess;
@@ -101,7 +102,8 @@ export interface BoardState {
   setViewAspect: (aspect: number | null) => void;
 
   // Actions
-  setTool: (tool: BoardTool) => void;
+  setTool: (tool: BoardTool, showOptions?: boolean) => void;
+  setToolOptionsOpen: (open: boolean) => void;
   setRole: (role: Role) => void;
   setToolAccess: (access: Partial<ToolAccess>) => void;
   setPenColor: (color: string) => void;
@@ -241,6 +243,7 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     liveStrokes: {},
     objects: replica.getObjects(),
     selectedIds: [],
+    toolOptionsOpen: false,
     eraserPath: [],
     role,
     toolAccess: { select: true, drag: true, draw: true, view: false },
@@ -308,14 +311,22 @@ export function createBoardStore(options: BoardInitOptions = {}): StoreApi<Board
     lastTrainerView: null,
     learnerMovedAway: false,
 
-    setTool: (tool) => set({ tool }),
+    setTool: (tool, showOptions) => set((state) => ({
+      tool,
+      toolOptionsOpen: showOptions ?? (tool === 'select' ? state.selectedIds.length > 0 : tool !== 'hand'),
+    })),
+    setToolOptionsOpen: (toolOptionsOpen) => set({ toolOptionsOpen }),
     setRole: (nextRole) => set({ role: nextRole }),
     setToolAccess: (access) =>
       set((s) => ({ toolAccess: { ...s.toolAccess, ...access } })),
     setPenColor: (penColor) => set({ penColor }),
     setPenWidthPx: (penWidthPx) => set({ penWidthPx }),
     setEraserSizePx: (eraserSizePx) => set({ eraserSizePx, dirty: true }),
-    setSelection: (selectedIds) => set({ selectedIds }),
+    setSelection: (selectedIds) => set((state) => {
+      if (selectedIds.length) return { selectedIds, toolOptionsOpen: true };
+      if (!selectedIds.length && state.tool === 'select') return { selectedIds, toolOptionsOpen: false };
+      return { selectedIds };
+    }),
     setEraserPath: (eraserPath) => set({ eraserPath, dirty: true }),
     setToastMessage: (toastMessage) => set({ toastMessage }),
     setEphemeral: (topic, data) => set((s) => {

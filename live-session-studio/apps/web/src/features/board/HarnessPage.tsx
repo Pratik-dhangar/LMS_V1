@@ -42,7 +42,7 @@ import { ViewSyncController, type SendRelayFn } from './viewSync';
 function applyIncomingStrokeMessage(store: StoreApi<BoardState>, msg: ProtocolMessage): void {
   const s = store.getState();
   if (msg.type === 'stroke_begin') {
-    s.beginLiveStroke(msg.payload.id, msg.payload.color, msg.payload.width, msg.from ?? 'trainer');
+    s.beginLiveStroke(msg.payload.id, msg.payload.color, msg.payload.width, msg.from ?? 'trainer', [], msg.payload.tool, msg.payload.anchor);
   } else if (msg.type === 'stroke_points') {
     s.appendLiveStrokePoints(msg.payload.id, msg.payload.pts);
   }

@@ -1,8 +1,9 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ComponentProps } from 'react';
+import { X } from 'lucide-react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand/vanilla';
 import type { BoardObject } from '@live-session-studio/protocol';
-import { Button, Dialog, IconButton, Popover, Toggle } from '../../../ui/primitives';
+import { Button, Dialog, IconButton, Popover as StudioPopover, Toggle } from '../../../ui/primitives';
 import { Icon } from '../../../ui/icons';
 import {
   sendClearBoard,
@@ -87,7 +88,16 @@ export interface OptionsBarProps {
   flyoutTop?: number;
 }
 
-export function OptionsBar({
+function Popover(props: ComponentProps<typeof StudioPopover>) {
+  return <StudioPopover {...props} contentClassName="options-tray-popover" />;
+}
+
+export function OptionsBar(props: OptionsBarProps) {
+  const open = useStore(props.boardStore, (s) => s.toolOptionsOpen);
+  return open ? <OpenOptionsBar {...props} /> : null;
+}
+
+function OpenOptionsBar({
   boardStore,
   settingsStore,
   send,
@@ -106,10 +116,19 @@ export function OptionsBar({
 
   const selectedObjects: BoardObject[] = objects.filter((o) => selectedIds.includes(o.id));
   const { options, overflow } = resolveOptionsForState(tool, selectedObjects, role);
+  const hasOptions = options.length > 0 || overflow.length > 0;
 
-  if (options.length === 0 && overflow.length === 0) {
-    return null;
-  }
+  useEffect(() => {
+    if (!hasOptions) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Element &&
+          event.target.closest('[data-board-tool-options], [data-rail-item], .options-tray-popover, .options-tray-confirmation')) return;
+      boardStore.getState().setToolOptionsOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    return () => document.removeEventListener('pointerdown', dismiss, true);
+  }, [boardStore, hasOptions]);
+  if (!hasOptions) return null;
 
   const hasSelection = selectedObjects.length > 0;
   const isTrainer = role === 'trainer';
@@ -657,6 +676,7 @@ export function OptionsBar({
       <div
         className={`options-bar ${variant === 'flyout' ? 'options-bar-flyout' : ''}`}
         data-testid="options-bar"
+        data-board-tool-options=""
         role="toolbar"
         aria-label="Tool options"
         style={variant === 'flyout' && flyoutTop !== undefined ? { top: `${flyoutTop}px` } : undefined}
@@ -675,9 +695,13 @@ export function OptionsBar({
             <div className="options-overflow-stack">{overflow.map((opt) => renderOverflowControl(opt))}</div>
           </Popover>
         )}
+        <IconButton label="Close tool options" variant="ghost" onClick={() => boardStore.getState().setToolOptionsOpen(false)}>
+          <X aria-hidden />
+        </IconButton>
       </div>
 
       <Dialog
+        contentClassName="options-tray-confirmation"
         open={confirmClear !== null}
         onOpenChange={(open) => {
           if (!open) setConfirmClear(null);

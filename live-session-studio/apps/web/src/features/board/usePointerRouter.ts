@@ -17,7 +17,6 @@ import { arrowEndpoints, arrowFromEndpoints } from './arrowGeometry';
 import { canonicalStrokePoints } from './strokePoints';
 import type { SendRelayFn, ViewSyncController } from './viewSync';
 
-export const STROKE_BATCH_MS = 50;
 export const OBJECT_UPDATE_THROTTLE_MS = 50; // ~20 updates/sec
 
 interface PointerSample {
@@ -119,8 +118,6 @@ export function usePointerRouter(
   const { viewSync, send } = options;
   const pointersRef = React.useRef<Map<number, PointerSample>>(new Map());
   const activeStrokeIdRef = React.useRef<string | null>(null);
-  const pendingStrokePtsRef = React.useRef<number[]>([]);
-  const batchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPanningRef = React.useRef(false);
   const spaceHeldRef = React.useRef(false);
   const wheelEndTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -159,9 +156,6 @@ export function usePointerRouter(
     if (!id || (state.role !== 'learner' || state.toolAccess.draw)) return;
     activeStrokeIdRef.current = null;
     cancelSnap();
-    if (batchTimerRef.current !== null) clearTimeout(batchTimerRef.current);
-    batchTimerRef.current = null;
-    pendingStrokePtsRef.current = [];
     cleanStroke.current = null;
     rawStroke.current = [];
     const liveStrokes = { ...state.liveStrokes };
@@ -210,31 +204,10 @@ export function usePointerRouter(
     resized: boolean;
   } | null>(null);
 
-  const flushStrokePoints = React.useCallback((): void => {
-    if (batchTimerRef.current !== null) {
-      clearTimeout(batchTimerRef.current);
-      batchTimerRef.current = null;
-    }
-    const id = activeStrokeIdRef.current;
-    if (!id || pendingStrokePtsRef.current.length < 2) return;
-    const pts = pendingStrokePtsRef.current.splice(0, pendingStrokePtsRef.current.length);
-    const state = store.getState();
-    if (state.liveStrokes[id]) send?.(state.role, 'stroke_points', { id, pts });
-  }, [store, send]);
-
-  const scheduleStrokeBatch = React.useCallback((): void => {
-    if (batchTimerRef.current !== null) return;
-    batchTimerRef.current = setTimeout(() => {
-      batchTimerRef.current = null;
-      flushStrokePoints();
-    }, STROKE_BATCH_MS);
-  }, [flushStrokePoints]);
-
   const finishActiveStroke = React.useCallback((): void => {
     cancelSnap();
     const id = activeStrokeIdRef.current;
     if (!id) return;
-    flushStrokePoints();
     const state = store.getState();
     const live = state.liveStrokes[id];
     if (live) {
@@ -273,7 +246,7 @@ export function usePointerRouter(
     activeAnchorRef.current = null;
     cleanStroke.current = null;
     rawStroke.current = [];
-  }, [store, send, flushStrokePoints, cancelSnap]);
+  }, [store, send, cancelSnap]);
 
   // Track Space key for temporary hand/pan mode
   React.useEffect(() => {
@@ -342,10 +315,6 @@ export function usePointerRouter(
       if (wheelEndTimerRef.current !== null) {
         clearTimeout(wheelEndTimerRef.current);
         wheelEndTimerRef.current = null;
-      }
-      if (batchTimerRef.current !== null) {
-        clearTimeout(batchTimerRef.current);
-        batchTimerRef.current = null;
       }
     };
   }, [store, containerRef, viewSync]);
@@ -422,7 +391,6 @@ export function usePointerRouter(
         activeStrokeIdRef.current = id;
         rawStroke.current = [sx, sy];
         cleanStroke.current = null;
-        pendingStrokePtsRef.current = [sx, sy];
 
         state.beginLiveStroke(id, color, strokeWidth, state.role, [sx, sy], highlighting ? 'highlighter' : 'pen', anchorCtx?.anchor);
         send?.(state.role, 'stroke_begin', {
@@ -432,7 +400,7 @@ export function usePointerRouter(
           tool: highlighting ? 'highlighter' : 'pen',
           ...(anchorCtx ? { anchor: anchorCtx.anchor } : {}),
         });
-        scheduleStrokeBatch();
+        send?.(state.role, 'stroke_points', { id, pts: [sx, sy] });
         if (!highlighting && !anchorCtx) scheduleSnap();
         return;
       }
@@ -555,7 +523,7 @@ export function usePointerRouter(
         state.setSelection([]);
       }
     },
-    [store, containerRef, viewSync, send, finishActiveStroke, scheduleStrokeBatch, scheduleSnap],
+    [store, containerRef, viewSync, send, finishActiveStroke, scheduleSnap],
   );
 
   const onPointerMove = React.useCallback(
@@ -736,16 +704,15 @@ export function usePointerRouter(
           const end = constrainLine(start, worldPt);
           cleanStroke.current = [start.x, start.y, end.x, end.y];
           state.replaceLiveStrokePoints(activeId, cleanStroke.current);
-          pendingStrokePtsRef.current.push(end.x, end.y);
+          send?.(state.role, 'stroke_points', { id: activeId, pts: [end.x, end.y] });
         } else {
           state.replaceLiveStrokePoints(activeId, [...rawStroke.current]);
-          pendingStrokePtsRef.current.push(sx, sy);
+          send?.(state.role, 'stroke_points', { id: activeId, pts: [sx, sy] });
           if (live.tool === 'pen' && !anchorCtx) scheduleSnap();
         }
-        scheduleStrokeBatch();
       }
     },
-    [store, containerRef, viewSync, send, scheduleStrokeBatch, cancelSnap, scheduleSnap],
+    [store, containerRef, viewSync, send, cancelSnap, scheduleSnap],
   );
 
   const finishPointer = React.useCallback(

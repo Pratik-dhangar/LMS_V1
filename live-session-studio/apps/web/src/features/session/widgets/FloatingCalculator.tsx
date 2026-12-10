@@ -47,7 +47,7 @@ export function FloatingCalculator({ videoCard, trainer, close, children }: {
       }
     }
     if (!freePosition) {
-      const tools = area.querySelector<HTMLElement>('.learner-tools');
+      const tools = area.querySelector<HTMLElement>('.session-corner .tool-rail');
       if (tools && x < tools.offsetLeft + tools.offsetWidth + gap && y + card.scrollHeight > tools.offsetTop) {
         x = tools.offsetLeft + tools.offsetWidth + gap;
       }

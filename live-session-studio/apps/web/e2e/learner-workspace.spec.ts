@@ -32,6 +32,8 @@ test.describe('Learner workspace', () => {
         if (viewport.height < 520) expect(boardBox.height / viewport.height).toBeGreaterThanOrEqual(.96);
         const tools = page.getByRole('group', { name: 'Board tools' });
         await expect(tools).toHaveCSS('flex-direction', 'column');
+        await expect(page.getByTestId('options-bar')).toHaveCount(0);
+        await tools.getByTestId('tool-pen').tap();
         const palette = page.getByTestId('opt-colour');
         await palette.tap();
         const drawer = page.getByRole('dialog', { name: 'Colour' });

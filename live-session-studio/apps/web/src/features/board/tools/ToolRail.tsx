@@ -34,6 +34,7 @@ export function ToolRail({
   const railRef = useRef<HTMLDivElement>(null);
   const role = useStore(boardStore, (s) => s.role);
   const tool = useStore(boardStore, (s) => s.tool);
+  const optionsOpen = useStore(boardStore, (s) => s.toolOptionsOpen);
   const access = useStore(boardStore, (s) => s.toolAccess);
   const settings = useStore(settingsStore);
   const [shapesOpen, setShapesOpen] = useState(false);
@@ -42,10 +43,11 @@ export function ToolRail({
   const [focusedIndex, setFocusedIndex] = useState(0);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const selectTool = (next: BoardTool) => {
+  const selectTool = (next: BoardTool, toggleOptions = true) => {
     const state = boardStore.getState();
-    state.setTool(next);
     if (next !== 'select' && state.selectedIds.length > 0) state.setSelection([]);
+    const hasOptions = next !== 'select' && next !== 'hand';
+    state.setTool(next, hasOptions && (!toggleOptions || state.tool !== next || !state.toolOptionsOpen));
     syncToolSettingsToBoard(next, settingsStore.getState(), boardStore);
   };
 
@@ -119,6 +121,7 @@ export function ToolRail({
         className="tool-btn rail-tool-btn"
         data-tool-active={active ? 'true' : undefined}
         aria-pressed={active}
+        aria-expanded={id === 'select' || id === 'hand' ? undefined : active && optionsOpen}
         disabled={disabled}
         data-testid={overrideTestId ?? `tool-${id}`}
         onClick={() => selectTool(id)}
@@ -263,6 +266,7 @@ export function ToolRail({
               className="tool-btn rail-tool-btn"
               data-tool-active={shapeActive ? 'true' : undefined}
               aria-pressed={shapeActive}
+              aria-expanded={shapeActive && optionsOpen}
               data-testid="tool-shapes"
               onPointerDown={() => startHold(() => setShapesOpen(true))}
               onPointerUp={cancelHold}
@@ -301,7 +305,7 @@ export function ToolRail({
                       aria-pressed={tool === sId}
                       onClick={() => {
                         settingsStore.getState().updateShape({ lastShape: sId });
-                        selectTool(sId);
+                        selectTool(sId, false);
                         setShapesOpen(false);
                       }}
                     >
@@ -328,6 +332,7 @@ export function ToolRail({
               className="tool-btn rail-tool-btn"
               data-tool-active={arrowActive ? 'true' : undefined}
               aria-pressed={arrowActive}
+              aria-expanded={arrowActive && optionsOpen}
               data-testid="tool-arrow"
               onPointerDown={() => startHold(() => setArrowOpen(true))}
               onPointerUp={cancelHold}
@@ -366,7 +371,7 @@ export function ToolRail({
                       aria-pressed={tool === aId}
                       onClick={() => {
                         settingsStore.getState().updateArrow({ lastArrow: aId });
-                        selectTool(aId);
+                        selectTool(aId, false);
                         setArrowOpen(false);
                       }}
                     >

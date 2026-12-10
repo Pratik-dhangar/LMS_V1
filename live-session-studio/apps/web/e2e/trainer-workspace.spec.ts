@@ -21,6 +21,7 @@ for (const viewport of viewports) {
       await expect(page.getByRole('button', { name: /learner frame/i })).toHaveCount(0);
 
       for (const id of ['learner-access-popover', 'engage-popover', 'activities-popover', 'tool-insert', 'opt-colour']) {
+        if (id === 'opt-colour') await page.getByTestId('tool-pen').click();
         const trigger = page.getByTestId(id);
         await trigger.focus();
         await page.keyboard.press('Enter');

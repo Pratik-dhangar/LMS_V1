@@ -68,6 +68,8 @@
 @media (max-height: 519px) {
   .message-island { padding: 5px 6px 6px 9px; max-width: calc(100% - 120px); }
   .widget-meters { top: 62px; }
+  .learner-stage .widget-calculator[data-compact='true'] { gap: 3px; }
+  .learner-stage .widget-calculator[data-compact='true'] .calculator-keys .ui-button { min-height: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .message-island { animation: none; }

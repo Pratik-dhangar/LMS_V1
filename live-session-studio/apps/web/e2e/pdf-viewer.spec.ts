@@ -116,6 +116,10 @@ test('pdf geometry, transparent chrome, anchored pen, page switching, eraser, an
     await trainer.mouse.move(canvasBox.x + 30, canvasBox.y + 30);
     await trainer.mouse.down();
     await trainer.mouse.move(canvasBox.x + canvasBox.width - 30, canvasBox.y + canvasBox.height - 30, { steps: 6 });
+    await expect.poll(() =>
+      learner.evaluate(() => Object.values(window.__SESSION_RUNTIME__!.boardStore.getState().liveStrokes)
+        .some((stroke) => stroke.anchor?.page === 1 && stroke.pts.length >= 4)),
+    ).toBe(true);
     await trainer.mouse.up();
 
     // Verify anchored stroke exists on trainer & learner

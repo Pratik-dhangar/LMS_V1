@@ -53,7 +53,7 @@ function SessionClock({ createdAt }: { createdAt: number }) {
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, [createdAt]);
-  return <Pill><span className="session-live-dot" />{copy.live} · <span className="tabular-nums" ref={stamp} /></Pill>;
+  return <>{copy.live} · <span className="tabular-nums" ref={stamp} /></>;
 }
 
 function TrainerVideo({ learnerName, learnerPresent, media, cardRef }: {
@@ -61,6 +61,7 @@ function TrainerVideo({ learnerName, learnerPresent, media, cardRef }: {
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [selfView, showSelfView] = useState(true);
+  const hasTwoVideos = learnerPresent && selfView;
   return <SnapCard cardRef={cardRef} className={`trainer-video ${collapsed ? 'collapsed' : ''}`} testId="trainer-video-card">
     <div className="trainer-video-header">
       <GripVertical size={16} aria-hidden />
@@ -73,11 +74,13 @@ function TrainerVideo({ learnerName, learnerPresent, media, cardRef }: {
         {collapsed ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
       </IconButton>
     </div>
-    {learnerPresent && <div className="trainer-remote-video" hidden={collapsed}>
-      <VideoTile name={learnerName} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="learner-video-tile" />
-      {!collapsed && <ExpandPeerVideo name={learnerName} roleLabel={copy.learner} peer={media.peer} />}
-    </div>}
-    {!collapsed && selfView && <VideoTile name={copy.you} stream={media.devices.stream} status={media.devices.enabled} local testId="trainer-self-video-tile" />}
+    <div className="trainer-video-tiles" data-pair={hasTwoVideos} hidden={collapsed || (!learnerPresent && !selfView)}>
+      {learnerPresent && <div className="trainer-remote-video">
+        <VideoTile name={learnerName} stream={media.peer.remoteStream} status={media.peer.remoteState} testId="learner-video-tile" />
+        {!collapsed && <ExpandPeerVideo name={learnerName} roleLabel={copy.learner} peer={media.peer} />}
+      </div>}
+      {!collapsed && selfView && <VideoTile name={copy.you} stream={media.devices.stream} status={media.devices.enabled} local testId="trainer-self-video-tile" />}
+    </div>
   </SnapCard>;
 }
 
@@ -160,6 +163,11 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
     const state = rt.boardStore.getState();
     rt.viewSync.animateToView(toView(state.camera, state.viewport.width, state.viewport.height), 0, true);
   };
+  const roomActions = [
+    { key: 'freeze', label: freeze ? copy.unfreeze : copy.freeze, icon: Icon.Freeze, pressed: freeze, run: () => publish(rt, 'freeze', { frozen: !freeze }) },
+    { key: 'wait', label: wait ? copy.endWait : copy.wait, icon: Icon.Wait, pressed: wait, run: () => publish(rt, 'wait', { on: !wait }) },
+    { key: 'bring', label: 'Bring learner here', icon: Icon.BringLearnerHere, pressed: undefined, run: bringLearnerHere },
+  ];
 
   return <>
     <main className="trainer-device-notice"><LayoutGrid aria-hidden /><h1>{copy.trainerDevice}</h1><p>{copy.trainerDeviceDescription}</p></main>
@@ -168,9 +176,7 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
         <strong className="session-bar-title">{sessionStrings.studio}</strong>
         <Pill role="status" data-testid="connection-status" data-state={connectionStatus}>
           <span className="session-live-dot" data-live={connectionStatus === 'open'} aria-hidden />
-          <SessionClock createdAt={startedAt} />
-          <span aria-hidden>·</span>
-          <span>{sessionStrings.connection[connectionStatus]}</span>
+          {connectionStatus === 'open' ? <SessionClock createdAt={startedAt} /> : sessionStrings.connection[connectionStatus]}
         </Pill>
         <div className="session-bar-actions">
           <div className="session-bar-group" role="group" aria-label="Media">
@@ -274,15 +280,11 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
               </div>
             </Popover>
 
-            <IconButton label={freeze ? copy.unfreeze : copy.freeze} aria-pressed={freeze} onClick={() => publish(rt, 'freeze', { frozen: !freeze })}>
-              <Icon.Freeze aria-hidden />
-            </IconButton>
-            <IconButton label={wait ? copy.endWait : copy.wait} aria-pressed={wait} onClick={() => publish(rt, 'wait', { on: !wait })}>
-              <Icon.Wait aria-hidden />
-            </IconButton>
-            <IconButton label="Bring learner here" onClick={bringLearnerHere}>
-              <Icon.BringLearnerHere aria-hidden />
-            </IconButton>
+            {roomActions.map(({ key, label, icon: ActionIcon, pressed, run }) => (
+              <IconButton key={key} className="topbar-room-action" label={label} aria-pressed={pressed} onClick={run}>
+                <ActionIcon aria-hidden />
+              </IconButton>
+            ))}
             <SignalInbox rt={rt} />
             <span className="topbar-collapse-item"><PointersControl rt={rt} /></span>
           </div>
@@ -298,6 +300,11 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
                   <div className="session-pop-row"><span>Pointers</span><PointersControl rt={rt} /></div>
                   <div className="session-pop-row"><span>Shortcuts</span><ShortcutHelp trainer /></div>
                   <div className="session-pop-row"><span>Theme</span><ThemeButton /></div>
+                  {roomActions.map(({ key, label, icon: ActionIcon, pressed, run }) => (
+                    <Button key={key} className="topbar-room-action-overflow" aria-pressed={pressed} onClick={run}>
+                      <ActionIcon aria-hidden />{label}
+                    </Button>
+                  ))}
                 </div>
               </Popover>
             </span>
@@ -311,14 +318,16 @@ export function TrainerWorkspace({ rt, media, roomId, token, connectionStatus, p
       <div className="session-stage">
         <BoardViewport store={rt.boardStore} viewSync={rt.viewSync} send={rt.send} testId="session-board"
           className="session-canvas" showWorldGrid={false} />
-        <TrainerVideo cardRef={videoCard} learnerName={learnerName} learnerPresent={peerState === 'connected' || peerState === 'admitted'} media={media} />
+        <div className="session-corner">
+          <TrainerVideo cardRef={videoCard} learnerName={learnerName} learnerPresent={peerState === 'connected' || peerState === 'admitted'} media={media} />
+          <ToolRail
+            boardStore={rt.boardStore}
+            settingsStore={settingsStore}
+            onOpenContent={() => setActivePanel('content')}
+            onAddBucket={() => addBucket(BUCKET_COLOURS[0]!)}
+          />
+        </div>
         <TrainerPanels rt={rt} active={activePanel} onActiveChange={setActivePanel} />
-        <ToolRail
-          boardStore={rt.boardStore}
-          settingsStore={settingsStore}
-          onOpenContent={() => setActivePanel('content')}
-          onAddBucket={() => addBucket(BUCKET_COLOURS[0]!)}
-        />
         <OptionsBar boardStore={rt.boardStore} settingsStore={settingsStore} send={rt.send} />
         <UndoRedoBar rt={rt} />
         <ZoomControls rt={rt} />

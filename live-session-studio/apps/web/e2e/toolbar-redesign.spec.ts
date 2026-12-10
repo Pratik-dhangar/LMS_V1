@@ -201,13 +201,41 @@ test('WP5: no overlap across trainer and learner viewports', async ({ browser })
     await expect(t.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
     await expect(l.getByTestId('connection-status')).toHaveAttribute('data-state', 'open');
 
+    for (const page of [t, l]) {
+      const tray = page.getByRole('toolbar', { name: 'Tool options' });
+      const pen = page.getByTestId('tool-pen');
+      const highlighter = page.getByTestId('tool-highlighter');
+      await expect(tray).toHaveCount(0);
+      await pen.click();
+      await expect(tray).toBeVisible();
+      await page.getByTestId('opt-colour').click();
+      await page.getByRole('dialog', { name: 'Colour' }).getByRole('button', { name: 'Blue', exact: true }).click();
+      await expect(tray).toBeVisible();
+      await page.mouse.move(450, 190);
+      await page.mouse.down();
+      await expect(tray).toHaveCount(0);
+      await expect(pen).toHaveAttribute('aria-pressed', 'true');
+      await page.mouse.move(495, 220, { steps: 5 });
+      await page.mouse.up();
+      await pen.click();
+      await expect(tray).toBeVisible();
+      await pen.click();
+      await expect(tray).toHaveCount(0);
+      await highlighter.click();
+      await expect(tray).toBeVisible();
+      await tray.getByRole('button', { name: 'Close tool options' }).click();
+      await expect(tray).toHaveCount(0);
+      await expect(highlighter).toHaveAttribute('aria-pressed', 'true');
+    }
     await t.getByTestId('tool-pen').click();
-    for (const vp of [
-      { width: 1440, height: 900 },
-      { width: 1280, height: 720 },
-      { width: 1024, height: 768 },
-      { width: 768, height: 1024 },
-    ]) {
+    await expect(t.getByTestId('learner-video-tile')).toBeVisible();
+    for (const [vp, tileWidth] of [
+      [{ width: 1920, height: 1080 }, 168],
+      [{ width: 1440, height: 900 }, 156],
+      [{ width: 1280, height: 720 }, 144],
+      [{ width: 1024, height: 768 }, 144],
+      [{ width: 768, height: 1024 }, 144],
+    ] as const) {
       await t.setViewportSize(vp);
       const rail = t.getByTestId('tool-rail');
       const bar = t.getByTestId('options-bar');
@@ -219,11 +247,32 @@ test('WP5: no overlap across trainer and learner viewports', async ({ browser })
       expect(await boxesIntersect(bar, undo)).toBe(false);
       expect(await boxesIntersect(bar, zoom)).toBe(false);
       expect(await boxesIntersect(bar, video)).toBe(false);
+      expect(await boxesIntersect(rail, undo)).toBe(false);
+      const [remote, self, tools] = await Promise.all([
+        t.getByTestId('learner-video-tile').boundingBox(),
+        t.getByTestId('trainer-self-video-tile').boundingBox(),
+        rail.boundingBox(),
+      ]);
+      expect(remote!.width).toBe(tileWidth);
+      expect(self!.width).toBe(tileWidth);
+      expect(remote!.y).toBe(self!.y);
+      expect(remote!.x + remote!.width).toBeLessThan(self!.x);
+      expect(remote!.y + remote!.height).toBeLessThan(tools!.y);
+      const header = video.locator('.trainer-video-header');
+      await expect(header).toHaveCSS('width', `${2 * tileWidth + 6}px`);
+      await video.getByRole('button', { name: 'Hide your video' }).click();
+      await expect(t.getByTestId('trainer-self-video-tile')).toBeHidden();
+      await expect(header).toHaveCSS('width', `${tileWidth}px`);
+      await expect(t.getByTestId('learner-video-tile')).toHaveCSS('width', `${tileWidth}px`);
+      await video.getByRole('button', { name: 'Show your video' }).click();
+      await expect(t.getByTestId('trainer-self-video-tile')).toBeVisible();
+      await expect(header).toHaveCSS('width', `${2 * tileWidth + 6}px`);
     }
 
     await l.getByTestId('tool-pen').click();
     for (const vp of [
       { width: 844, height: 390 },
+      { width: 568, height: 320 },
       { width: 667, height: 375 },
       { width: 932, height: 430 },
     ]) {
@@ -236,7 +285,27 @@ test('WP5: no overlap across trainer and learner viewports', async ({ browser })
       expect(await boxesIntersect(rail, video)).toBe(false);
       expect(await boxesIntersect(bar, video)).toBe(false);
       expect(await boxesIntersect(controls, video)).toBe(false);
+      expect(await boxesIntersect(controls, rail)).toBe(false);
+      const camera = (await video.boundingBox())!;
+      const tools = (await rail.boundingBox())!;
+      expect(camera.x).toBe(tools.x);
+      expect(camera.y + camera.height).toBeLessThan(tools.y);
+      await expect(rail.getByTestId('tool-pen')).toHaveCSS('height', '36px');
+      await expect(controls.getByRole('button', { name: 'Quick signals' })).toHaveCSS('height', '36px');
+      await controls.getByRole('button', { name: 'Quick signals' }).click();
+      const signals = l.getByRole('dialog', { name: 'Quick signals' });
+      await expect(signals).toBeVisible();
+      expect(await boxesIntersect(controls, signals)).toBe(false);
+      expect(await boxesIntersect(video, signals)).toBe(false);
+      await signals.getByRole('button', { name: 'Close quick signals' }).click();
+      await expect(signals).toBeHidden();
     }
+    await t.setViewportSize({ width: 844, height: 390 });
+    await expect(t.getByRole('heading', { name: 'Trainer view needs a tablet or desktop' })).toBeVisible();
+    await expect(t.getByTestId('session-board')).toBeHidden();
+    await l.setViewportSize({ width: 390, height: 844 });
+    await expect(l.getByRole('heading', { name: 'Rotate your device' })).toBeVisible();
+    await expect(l.getByTestId('session-board')).toBeHidden();
   } finally {
     await tc.close().catch(() => {});
     await lc.close().catch(() => {});

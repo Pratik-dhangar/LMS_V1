@@ -3,7 +3,7 @@ import { ApiError, getWsBaseUrl, issueWsTicket, rejoinRoom, saveRoomAuth } from 
 import type { OutboundMessage, Transport, TransportStatus, TransportStatusEvent } from './transport';
 
 export const BUFFERED_AMOUNT_LIMIT_BYTES = 1_000_000;
-export const STROKE_POINTS_BATCH_MS = 50;
+export const STROKE_POINTS_BATCH_MS = 25;
 export const MIN_RECONNECT_MS = 500;
 export const MAX_RECONNECT_MS = 15_000;
 export const REJOIN_REFRESH_THRESHOLD_SEC = 600; // 10 minutes
@@ -250,6 +250,7 @@ export class WsTransport implements Transport {
       ws.onclose = (ev) => {
         if (this.ws !== ws) return;
         this.ws = null;
+        this.resetStrokePoints();
         if (this.manuallyClosed) {
           this.emitStatus('closed', 'closed');
           return;
@@ -335,6 +336,12 @@ export class WsTransport implements Transport {
     this.pendingStrokePoints.clear();
   }
 
+  private resetStrokePoints(): void {
+    if (this.strokeBatchTimer !== null) clearTimeout(this.strokeBatchTimer);
+    this.strokeBatchTimer = null;
+    this.pendingStrokePoints.clear();
+  }
+
   private sendRaw(msg: OutboundMessage | ProtocolMessage): void {
     const ws = this.ws;
     if (!ws || ws.readyState !== 1) return;
@@ -387,6 +394,7 @@ export class WsTransport implements Transport {
       return;
     }
 
+    if (outbound.type === 'stroke_commit') this.flushStrokePoints();
     this.sendRaw(outbound);
   }
 
@@ -397,10 +405,7 @@ export class WsTransport implements Transport {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    if (this.strokeBatchTimer !== null) {
-      clearTimeout(this.strokeBatchTimer);
-      this.strokeBatchTimer = null;
-    }
+    this.resetStrokePoints();
     if (this.ws) {
       try {
         this.ws.close(1000, reason);
